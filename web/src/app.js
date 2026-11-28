@@ -8,7 +8,8 @@ import { createThreadList } from "./threadlist.js";
 import { createReader } from "./reader.js";
 import { createStream } from "./stream.js";
 import { queryTerms } from "./format.js";
-import { scoped } from "./scope.js";
+import { scoped, isSlackThread } from "./scope.js";
+import { loadEmoji } from "./emoji.js";
 
 export function start(root) {
   let m = "mail";
@@ -69,6 +70,7 @@ export function start(root) {
     if (modeChanged) {
       m = nextM;
       shell.dataset.mode = m;
+      if (m === "slack") loadEmoji();
       topbar.setMode(m);
       sidebar.setMode(m);
       loadSavedCounts();
@@ -108,7 +110,8 @@ export function start(root) {
     offset = 0;
     list.set({ query: q, mode: m, threads: [], hasMore: false, status: "loading", error: null, selected });
     try {
-      const data = await api.search(scoped(q, m), 0, signal);
+      // Slack subjects show emoji: wait for the table (a local chunk) with the search.
+      const [data] = await Promise.all([api.search(scoped(q, m), 0, signal), m === "slack" ? loadEmoji() : null]);
       offset = data.threads.length;
       list.set({ threads: data.threads, hasMore: data.has_more, status: "idle", loadingMore: false });
       if (selected) list.select(selected);
@@ -147,6 +150,8 @@ export function start(root) {
     reader.loading();
     try {
       thread = await api.thread(id, threadAbort.signal);
+      if (isSlackThread(thread.messages.flatMap((msg) => msg.tags))) await loadEmoji();
+      if (selected !== id) return;
       reader.show(thread);
     } catch (err) {
       if (err.name === "AbortError") return;

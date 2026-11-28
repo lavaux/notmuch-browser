@@ -4,6 +4,7 @@ import { authorsOf, queryTerms } from "./format.js";
 import { SYSTEM_TAGS, tagTone } from "./hue.js";
 import { hashFor } from "./router.js";
 import { isSlackTag, slackChannel } from "./scope.js";
+import { inlineText } from "./reader.js";
 
 const MAX_CHIPS = 2;
 
@@ -82,7 +83,7 @@ export function createThreadList({ onLoadMore, onRetry }) {
       h(
         "span",
         { class: "thread-line thread-line-bottom" },
-        h("span", { class: "thread-subject" }, marked(t.subject || "(no subject)", state.terms)),
+        h("span", { class: "thread-subject" }, inlineText(t.subject || "(no subject)", state.terms, tags.includes("slack"))),
         tagChips(tags),
         h(
           "span",

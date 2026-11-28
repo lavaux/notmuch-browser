@@ -5,20 +5,30 @@ import { htmlUrl, partUrl } from "./api.js";
 import { displayName, fileSize, firstLine, fullDate, linkSegments, textBlocks, TAG_RE, tagQuery } from "./format.js";
 import { hashFor } from "./router.js";
 import { isSlackThread } from "./scope.js";
+import { emojiNodes } from "./emoji.js";
 
 // Raster types a browser shows as an image. SVG is excluded: the server serves it as opaque
 // bytes because it can carry script.
 const INLINE_IMAGE = /^image\/(png|jpe?g|gif|webp|avif|bmp)$/i;
 
-function textNodes(text, terms) {
+// Links stay whole; in the rest, Slack text turns its shortcodes into emoji, then the
+// search highlight marks what is left.
+function textNodes(text, terms, emoji) {
   return linkSegments(text).map((seg) =>
     seg.href
       ? h("a", { href: seg.href, target: "_blank", rel: "noopener noreferrer" }, seg.text)
-      : marked(seg.text, terms),
+      : emoji
+        ? emojiNodes(seg.text, (s) => marked(s, terms))
+        : marked(seg.text, terms),
   );
 }
 
-export function textBody(text, terms) {
+// A subject or name: the highlight, and emoji in Slack text.
+export function inlineText(text, terms, emoji) {
+  return emoji ? emojiNodes(text, (s) => marked(s, terms)) : marked(text, terms);
+}
+
+export function textBody(text, terms, { emoji = false } = {}) {
   const wrap = h("div", { class: "text" });
   for (const block of textBlocks(text)) {
     if (!block.text) continue;
@@ -28,11 +38,11 @@ export function textBody(text, terms) {
         "details",
         { class: "quote", open: lines <= 3 },
         h("summary", {}, `Quoted text (${lines} lines)`),
-        h("div", { class: "quote-text" }, textNodes(block.text, terms)),
+        h("div", { class: "quote-text" }, textNodes(block.text, terms, emoji)),
       );
       wrap.append(details);
     } else {
-      wrap.append(h("div", { class: "text-block" }, textNodes(block.text, terms)));
+      wrap.append(h("div", { class: "text-block" }, textNodes(block.text, terms, emoji)));
     }
   }
   return wrap;
@@ -71,10 +81,10 @@ function htmlFrame(msg) {
   );
 }
 
-function messageBody(msg, terms) {
+function messageBody(msg, terms, slack) {
   const wrap = h("div", { class: "message-body" });
   const set = (...kids) => append(clear(wrap), kids);
-  const showText = () => set(msg.has_html ? toggleTo("html") : null, textBody(msg.text, terms));
+  const showText = () => set(msg.has_html ? toggleTo("html") : null, textBody(msg.text, terms, { emoji: slack }));
   const showHtml = () => set(msg.text_is_empty ? null : toggleTo("text"), htmlFrame(msg));
   function toggleTo(which) {
     return h(
@@ -137,7 +147,7 @@ function messageEl(msg, expanded, terms, slack) {
       h("span", { class: "message-from" }, marked(name, terms)),
       open
         ? h("span", { class: "message-addr" }, msg.headers.from.includes("<") ? msg.headers.from.replace(/^.*?(<[^>]+>).*$/, "$1") : "")
-        : h("span", { class: "message-snippet" }, firstLine(msg.text) || (msg.has_html ? "HTML message" : "")),
+        : h("span", { class: "message-snippet" }, firstLine(msg.text) ? inlineText(firstLine(msg.text), [], slack) : msg.has_html ? "HTML message" : ""),
       h("time", { class: "message-date" }, fullDate(msg.timestamp)),
     );
     el.append(toggle);
@@ -145,7 +155,7 @@ function messageEl(msg, expanded, terms, slack) {
     const to = [msg.headers.to && `to ${msg.headers.to}`, msg.headers.cc && `cc ${msg.headers.cc}`].filter(Boolean);
     append(el, [
       to.length ? h("p", { class: "message-to" }, to.join(" · ")) : null,
-      messageBody(msg, terms),
+      messageBody(msg, terms, slack),
       slack ? inlineImages(msg) : null,
       attachments(msg),
     ]);
@@ -281,7 +291,7 @@ export function createReader({ onFlag, onRead, onAddTag, onRemoveTag, onBack, on
           "div",
           { class: "reader-head" },
           h("button", { class: "icon-button back-button", type: "button", "aria-label": "Back to the thread list", onclick: onBack }, icon("chevronLeft", 20)),
-          h("h1", { class: "reader-subject" }, marked(thread.subject || "(no subject)", terms)),
+          h("h1", { class: "reader-subject" }, inlineText(thread.subject || "(no subject)", terms, slack)),
           h("div", { class: "reader-actions" }, readButton, flagButton),
         ),
         h("div", { class: "reader-tags" }, strip, tagError),

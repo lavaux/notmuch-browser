@@ -232,8 +232,13 @@ def build_slack_messages() -> list[tuple[str, EmailMessage, list[str]]]:
     )
     reply.set_content("Thanks, the plot looks right.\n")
     # Read, so the channel's unread thread count stays at one.
-    post = _slack("slack-post@test", "general", "[#general] Coffee machine fixed", 4, "dave")
-    post.set_content("The coffee machine works again.\n")
+    post = _slack("slack-post@test", "general", "[#general] :coffee: Coffee machine fixed", 4, "dave")
+    # Shortcodes as Slack writes them: a standard emoji, one with a skin tone, a workspace's
+    # own, and a time that only looks like one.
+    post.set_content(
+        "The coffee machine works again :coffee: :+1::skin-tone-3: :zoom: since 10:30:45,"
+        " see https://example.org/a:b:c\n"
+    )
     dm = _slack("slack-dm@test", "d0dm", "[#d0dm] Lunch tomorrow", 3, "carol")
     dm.set_content("Lunch tomorrow at noon?\n")
     # Later than every other Slack message: the thread still sits at its root's time.

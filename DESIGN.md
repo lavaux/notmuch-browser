@@ -251,6 +251,9 @@ The head carries two default buttons at its right: "Mark read" or "Mark unread" 
 ### Slack threads
 A thread tagged `slack` reads as a conversation: tighter message rows, no "to" line, and the body, images and attachment chips indented 66px so they align under the sender name (no indent on phones). Inline image parts are shown under the text at the column width, at most 480px high, in a 6px rounded hairline box; their chip stays so the file can be downloaded. They never go through the HTML mail frame.
 
+### Slack emoji
+Slack text, and only Slack text (stream, list subjects, reader), turns shortcodes into emoji at render time: `:warning:` becomes ⚠️, with the skin tone of `:name::skin-tone-N:` applied by Slack's rule. The names come from the iamcal emoji-datasource list that Slack follows, compacted by `scripts/emoji_table.mjs` into `web/src/emoji-table.json`, which loads as its own chunk the first time the Slack mode is used. An emoji is drawn by the system's colour emoji font at 1.15em with line-height 1, so it never grows the line; screen readers hear its name. A name the table does not know, a workspace's own emoji, keeps its `:name:` in a 4px rounded hairline box in tertiary ink at label size, quieter than a tag pill. Links and text that only look like a shortcode (`10:30:45`) stay as written. Slack's `*bold*` and `_italic_` are not interpreted.
+
 ### Slack stream
 The default view of the Slack mode. One pane takes the list and reader columns, with a head like the thread list's (title or query, thread count) and the List | Stream switch at its right. The switch is the Mail | Slack segmented control made of links, the current view marked with `aria-current` and the pressed-toggle treatment. The list view writes `v=list` in the URL hash; no `v` means the stream. A hash that opens a thread always shows the list and reader.
 

@@ -190,15 +190,18 @@ try {
   // ----------------------------------------------------------- Slack mode
   {
     const { context, page } = await open({ width: 1440, height: 900, hash: "#q=*" });
+    check("the Mail mode does not load the emoji table", !(await page.evaluate(() => performance.getEntriesByType("resource").some((e) => /\/assets\/emoji\./.test(e.name)))));
     check("Mail mode All mail shows no Slack thread", (await page.locator(".thread", { hasText: /Weekly telecon|Lunch tomorrow/ }).count()) === 0);
     check("Mail mode hides the Slack tags in the rail", (await page.locator(".rail-item", { hasText: /^slack/ }).count()) === 0);
     await page.getByRole("button", { name: "Slack", exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll(".stream-item").length > 0, null, { timeout: 5000 }).catch(() => {});
     check("All mail to Slack opens the stream", (await page.locator(".stream-item").count()) > 0 && !page.url().includes("v="));
+    check("the emoji table loads with the Slack mode", await page.evaluate(() => performance.getEntriesByType("resource").some((e) => /\/assets\/emoji\./.test(e.name))));
     await page.locator(".stream .view-switch a", { hasText: "List" }).click();
     await page.waitForFunction(() => document.querySelector(".list .list-title")?.textContent === "All Slack" && document.querySelectorAll(".thread").length > 0, null, { timeout: 5000 }).catch(() => {});
     const slackRows = await page.locator(".thread").count();
     check("the Slack list shows only the Slack threads", slackRows === 50 && (await page.locator(".thread", { hasText: "Weekly telecon" }).count()) === 1 && (await page.locator(".thread", { hasText: /Plain greeting|Long thread/ }).count()) === 0, `rows=${slackRows}`);
+    check("a Slack subject shows its emoji in the list", (await page.locator(".thread", { hasText: "Coffee machine fixed" }).locator(".thread-subject .emoji").innerText().catch(() => "")) === "\u2615");
     check("a Slack row shows its channel as one #pill", (await page.locator(".thread .tag-pill", { hasText: "#general" }).count()) === 2 && (await page.locator(".thread .tag-pill", { hasText: /^slack/ }).count()) === 0);
     check("the URL carries the Slack mode", page.url().includes("m=slack"));
     check("the search field speaks of Slack", ((await page.locator("#search").getAttribute("placeholder")) || "").startsWith("Search Slack"));
@@ -254,6 +257,13 @@ try {
     const root = page.locator(".stream-item", { hasText: "Notes from the weekly telecon" });
     const lone = page.locator(".stream-item", { hasText: "coffee machine" });
     check("only a message with replies has a replies button", (await root.locator(".stream-replies").count()) === 1 && (await lone.locator(".stream-replies").count()) === 0);
+    const emoji = async (label) => lone.locator(`.emoji[aria-label="${label}"]`).innerText().catch(() => "");
+    check("a Slack shortcode shows as its emoji", (await emoji("coffee")) === "\u2615", await emoji("coffee"));
+    check("a skin tone applies to its emoji", (await emoji("+1")) === "\u{1F44D}\u{1F3FC}", await emoji("+1"));
+    check("a workspace's own emoji shows as a quiet :name: chip", (await lone.locator(".emoji-custom").innerText().catch(() => "")) === ":zoom:");
+    const loneText = await lone.locator(".message-body").innerText();
+    check("text that only looks like a shortcode stays as written", loneText.includes("10:30:45") && (await lone.locator(".emoji, .emoji-custom").count()) === 3, loneText);
+    check("a link with colons stays one whole link", (await lone.locator('a[href="https://example.org/a:b:c"]').count()) === 1);
     await root.locator(".stream-replies").click();
     await page.waitForFunction(() => document.querySelectorAll(".stream-reply").length === 2, null, { timeout: 5000 }).catch(() => {});
     check("clicking the replies unfolds them in place", (await root.locator(".stream-reply").count()) === 2 && (await root.locator(".stream-reply", { hasText: "Late to the party" }).isVisible()) && (await root.locator(".stream-replies").getAttribute("aria-expanded")) === "true");

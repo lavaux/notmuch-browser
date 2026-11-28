@@ -12,6 +12,7 @@ import { textBody, inlineImages, attachments } from "./reader.js";
 import { listTitle, viewSwitch } from "./threadlist.js";
 import { toast } from "./toast.js";
 import { icon } from "./icons.js";
+import { loadEmoji } from "./emoji.js";
 
 // Within this many pixels of the end counts as "at the newest message".
 const BOTTOM_SLACK = 8;
@@ -75,7 +76,7 @@ function messageParts(msg, terms) {
       : null,
   );
   let body;
-  if (!msg.text_is_empty) body = h("div", { class: "message-body" }, textBody(msg.text, terms));
+  if (!msg.text_is_empty) body = h("div", { class: "message-body" }, textBody(msg.text, terms, { emoji: true }));
   else body = h("p", { class: "stream-note" }, msg.has_html ? "HTML message: open the thread to read it." : "No text content.");
   return [
     unread ? h("span", { class: "sr-only" }, "Unread.") : null,
@@ -371,7 +372,7 @@ export function createStream({ onTagMessage }) {
     error = null;
     render();
     try {
-      const data = await api.stream(scoped(q, "slack"), null, signal);
+      const [data] = await Promise.all([api.stream(scoped(q, "slack"), null, signal), loadEmoji()]);
       items = data.items;
       older = data.older;
       hasOlder = data.has_older;

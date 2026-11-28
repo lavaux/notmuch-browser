@@ -1259,3 +1259,26 @@ mark.hit {
     opacity: 1;
   }
 }
+
+/* ------------------------------------------------------------- Slack emoji */
+
+/* A shortcode drawn as an emoji, from the system's colour emoji font: no font is loaded.
+   Slightly larger than the text, as Slack sets it, without growing the line. */
+.emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 1.15em;
+  font-weight: 400;
+  line-height: 1;
+  vertical-align: -0.08em;
+}
+
+/* A workspace's own emoji has no image in the export: its name, set apart from the text
+   by a hairline, quieter than a tag pill. */
+.emoji-custom {
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}

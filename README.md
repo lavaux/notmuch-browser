@@ -46,6 +46,8 @@ HTML mail is cleaned and shown in a sandboxed frame. Scripts, forms, styles and 
 
 The Mail | Slack switch in the top bar separates Slack messages from mail. Slack exports become notmuch messages through `slack2notmuch`, a command-line tool that ships with the Slack Channel Exporter extension (`tools/slack2notmuch/` in its repository). It tags every Slack message `slack`, `slack/<workspace>`, `slack/<workspace>/<channel>` and, for direct messages, `slack/dm`, and never `inbox`. In Mail mode every search leaves out `tag:slack`. In Slack mode every search keeps only `tag:slack`, and the rail lists each workspace with its channels and their unread threads. Images in Slack messages are shown inline. notmuch-browser itself does not import anything.
 
+Slack mode opens as a message stream, the way Slack shows a channel: the oldest message at the top, the newest at the bottom where the view opens, and "Show older messages" to go further back. A message with replies shows how many and who answered; click it to unfold the replies under it, and again to fold them. "Open thread" opens the thread in the reader, where flags and tags work as for mail. The List | Stream switch at the top of the pane goes back to the thread list. The list view adds `v=list` to the URL, so it survives a reload and can be linked. Reading the stream changes no tag.
+
 The light and dark themes follow your system. The button in the top bar overrides it and the choice is remembered in the browser.
 
 ## What it does to your mail

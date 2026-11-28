@@ -48,6 +48,7 @@ export function post(path, body) {
 
 export const api = {
   search: (q, offset, signal) => get("/api/search", { q, offset }, signal),
+  stream: (q, page, signal) => get("/api/stream", { q, page }, signal),
   count: (q, unit) => get("/api/count", { q, unit }),
   tags: () => get("/api/tags"),
   tagCounts: () => get("/api/tags/counts"),

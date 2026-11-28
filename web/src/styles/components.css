@@ -881,3 +881,354 @@ mark.hit {
     margin-left: 0;
   }
 }
+
+/* ---------------------------------------------------------- Slack stream */
+
+/* List | Stream in a pane head: the topbar's segmented control, sized for the head. */
+.list-head:has(.view-switch) {
+  align-items: center;
+  justify-content: flex-start;
+  padding-block: 4px;
+}
+
+.list-head:has(.view-switch) .list-count {
+  margin-right: auto;
+}
+
+.view-switch {
+  grid-area: auto;
+  flex: none;
+}
+
+.view-switch .mode-option {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.view-switch .mode-option[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.view-switch .mode-option:focus-visible {
+  outline-offset: -2px;
+}
+
+.stream-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* The older-page prepend restores the position itself; native anchoring would apply a
+     second correction. */
+  overflow-anchor: none;
+  outline: none;
+}
+
+.stream-older {
+  padding: 16px 24px 4px;
+}
+
+.stream-feed {
+  padding: 0 0 24px;
+}
+
+/* A day heading stays on top while its messages scroll under it. */
+.stream-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 4px;
+  padding: 16px 24px 6px 46px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* A message: avatar and name on the first line, everything else aligned under the name.
+   The left gutter holds the unread dot. No rules between messages: it reads as one
+   conversation, and the day headings carry the structure. */
+.stream-item,
+.stream-reply {
+  position: relative;
+  padding: 8px 24px 8px 46px;
+}
+
+.stream-item.is-unread,
+.stream-reply.is-unread {
+  background: var(--unread-bg);
+}
+
+.stream-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.stream-head .avatar {
+  flex: none;
+  margin-right: 4px;
+}
+
+.stream-from {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.stream-time {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.stream-channel {
+  display: none;
+  flex: none;
+  color: var(--c-fg, var(--text-2));
+  font-size: var(--fs-sm);
+}
+
+.shows-channels .stream-channel {
+  display: inline;
+}
+
+.stream-marker {
+  position: absolute;
+  top: 17px;
+  left: 22px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.is-unread > .stream-marker {
+  background: var(--accent);
+}
+
+/* A follow-up from the same sender: no header, the time waits in the avatar column. */
+.stream-item.is-continued {
+  padding-top: 2px;
+}
+
+.is-continued > .stream-marker {
+  top: 9px;
+}
+
+.is-continued > .stream-head {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 80px;
+  justify-content: flex-end;
+}
+
+.is-continued > .stream-head > :not(.stream-time) {
+  display: none;
+}
+
+.is-continued > .stream-head .stream-time {
+  font-size: 0.7rem;
+  opacity: 0;
+}
+
+.is-continued:hover > .stream-head .stream-time,
+.is-continued:focus-within > .stream-head .stream-time {
+  opacity: 1;
+}
+
+.stream-item .message-body,
+.stream-reply .message-body {
+  margin-top: 0;
+}
+
+.stream-item > :not(.stream-head, .stream-marker, .sr-only),
+.stream-reply > :not(.stream-head, .stream-marker, .sr-only) {
+  margin-left: 38px;
+}
+
+.stream-note {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.stream-item .inline-images,
+.stream-reply .inline-images,
+.stream-item .attachments,
+.stream-reply .attachments {
+  margin-top: 8px;
+}
+
+.stream-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 2px;
+}
+
+/* Where a pointer can hover, "Open thread" waits for it, so a channel of one-line
+   messages is not a column of links. Keyboard focus shows it too. */
+@media (hover: hover) {
+  .stream-item:hover {
+    background: var(--hover);
+  }
+
+  .stream-open {
+    opacity: 0;
+  }
+
+  .stream-item:hover .stream-open,
+  .stream-open:focus-visible {
+    opacity: 1;
+  }
+
+  .stream-actions:not(:has(.stream-replies)) {
+    position: absolute;
+    top: 8px;
+    right: 24px;
+    margin: 0;
+  }
+}
+
+/* The replies of a thread, as one quiet text button: who answered, how many, when. */
+.stream-replies {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-left: -6px;
+  padding: 0 8px 0 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-base);
+}
+
+.stream-replies:hover {
+  background: var(--hover);
+  border-color: var(--line);
+}
+
+.stream-replies:disabled {
+  opacity: 0.55;
+}
+
+.stream-replies[aria-expanded="true"] {
+  background: var(--accent-soft);
+}
+
+.stream-replies > span {
+  white-space: nowrap;
+}
+
+.stream-reply-avatars {
+  display: inline-flex;
+}
+
+.stream-reply-avatars .avatar {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--surface);
+  font-size: 0.6rem;
+}
+
+.stream-reply-avatars .avatar + .avatar {
+  margin-left: -6px;
+}
+
+.stream-new {
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.stream-last {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.stream-open {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+
+.stream-open:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Unfolded replies hang off a 1px rule under the root's text. */
+.stream-thread {
+  margin-top: 8px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.stream-thread[hidden] {
+  display: none;
+}
+
+.stream-reply {
+  padding: 8px 0 8px 20px;
+}
+
+.stream-reply .stream-marker {
+  left: 6px;
+}
+
+@media (max-width: 719px) {
+  .stream-older {
+    padding-inline: 16px;
+  }
+
+  .stream-day {
+    padding-inline: 32px 16px;
+  }
+
+  .stream-item {
+    padding: 8px 16px 8px 32px;
+  }
+
+  .stream-last {
+    display: none;
+  }
+
+  .stream-reply {
+    padding-left: 16px;
+  }
+
+  .stream-marker {
+    left: 12px;
+  }
+
+  .stream-reply .stream-marker {
+    left: 4px;
+  }
+
+  .stream-item > :not(.stream-head, .stream-marker, .sr-only),
+  .stream-reply > :not(.stream-head, .stream-marker, .sr-only) {
+    margin-left: 0;
+  }
+
+  /* No avatar column to hold the time on a phone, so a follow-up keeps a plain time line. */
+  .is-continued > .stream-head {
+    position: static;
+    width: auto;
+    justify-content: flex-start;
+  }
+
+  .is-continued > .stream-head .stream-time {
+    opacity: 1;
+  }
+}

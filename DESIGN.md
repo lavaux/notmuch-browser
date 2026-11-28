@@ -251,6 +251,19 @@ Messages are separated by a top hairline, with a toggle row of chevron, a 26px r
 ### Slack threads
 A thread tagged `slack` reads as a conversation: tighter message rows, no "to" line, and the body, images and attachment chips indented 66px so they align under the sender name (no indent on phones). Inline image parts are shown under the text at the column width, at most 480px high, in a 6px rounded hairline box; their chip stays so the file can be downloaded. They never go through the HTML mail frame.
 
+### Slack stream
+The default view of the Slack mode. One pane takes the list and reader columns, with a head like the thread list's (title or query, thread count) and the List | Stream switch at its right. The switch is the Mail | Slack segmented control made of links, the current view marked with `aria-current` and the pressed-toggle treatment. The list view writes `v=list` in the URL hash; no `v` means the stream. A hash that opens a thread always shows the list and reader.
+
+- Order: oldest at the top, newest at the bottom, opening scrolled to the newest. A "Show older messages" button at the top prepends the previous 50 threads and keeps the message on screen where it was. Each thread sits at its root's time, never at its last reply's, as in Slack.
+- Day headings: label size, weight 600, secondary ink, over a hairline, sticky at the top of the pane.
+- A message: a 26px initials avatar in the sender's hue, the name (600) and the time (label size, tertiary), then the text, inline images and attachment chips aligned under the name (38px in from the avatar, none on phones). No rules between messages. A follow-up from the same sender in the same channel within 10 minutes drops its header; its time shows in the avatar column on hover.
+- On a view spanning several channels the head line adds `#channel` in the channel tag's hue.
+- Unread: the Unread Wash and an 8px accent dot in the left gutter. Viewing writes nothing.
+- Replies: a 32px quiet text button in the accent colour, with up to three 20px reply avatars, "N replies", "M new" (600) when some are unread and "Last reply" (tertiary, hidden on phones). Clicking unfolds the replies below the message, behind a 1px strong-hairline rule, with the same message anatomy; the button reads "Hide N replies" and takes the blue wash while open.
+- "Open thread" (label size, tertiary, accent on hover) opens the thread in the reader. On devices that can hover it shows when the message is hovered or the link focused.
+- The stream never shows the HTML frame: a message with only HTML says so and points to Open thread.
+- Order caveat: notmuch orders threads by their oldest matching message. A query that matches only a reply (Unread, for instance) places that thread on a page by the reply's time, and the page then shows it at its root's time.
+
 ### HTML mail frame
 A sandboxed iframe (popups only, no scripts) on a fixed white ground in both themes. Because it cannot run scripts it cannot size itself to its content, so its height is deliberately fixed and viewport-relative: 60vh, with a Taller control that switches it to 88vh. Do not attempt to auto-size it.
 

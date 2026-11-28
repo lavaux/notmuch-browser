@@ -1,4 +1,4 @@
-import { h, clear, marked } from "./dom.js";
+import { h, clear, append, marked } from "./dom.js";
 import { icon } from "./icons.js";
 import { authorsOf, queryTerms } from "./format.js";
 import { SYSTEM_TAGS, tagTone } from "./hue.js";
@@ -26,6 +26,24 @@ function tagChips(tags) {
     own.slice(0, MAX_CHIPS).map((t) => h("span", { class: "tag-pill", ...tagTone(t) }, chipLabel(t))),
     more > 0 ? h("span", { class: "tag-more" }, `+${more}`) : null,
   );
+}
+
+// The head title of a result: the name of an "all" search, or the query itself.
+export function listTitle(query, mode) {
+  const all = query === "*";
+  return { all, text: all ? (mode === "slack" ? "All Slack" : "All mail") : query };
+}
+
+// List | Stream, shown in the Slack mode in the head of both views. Each option is a link,
+// since each view has a URL; the current one is marked as the page.
+export function viewSwitch(query, current) {
+  const option = (v, label) =>
+    h(
+      "a",
+      { class: "mode-option", href: hashFor({ m: "slack", q: query, v }), "aria-current": v === current ? "page" : null },
+      label,
+    );
+  return h("div", { class: "mode-switch view-switch", role: "group", "aria-label": "View" }, option("list", "List"), option("stream", "Stream"));
 }
 
 export function createThreadList({ onLoadMore, onRetry }) {
@@ -86,9 +104,12 @@ export function createThreadList({ onLoadMore, onRetry }) {
 
   function render() {
     clear(head);
-    const all = state.query === "*";
-    const title = all ? (state.mode === "slack" ? "All Slack" : "All mail") : state.query;
-    head.append(h("span", { class: all ? "list-title" : "list-query", title: state.query }, title), h("span", { class: "list-count" }, headText()));
+    const { all, text } = listTitle(state.query, state.mode);
+    append(head, [
+      h("span", { class: all ? "list-title" : "list-query", title: state.query }, text),
+      h("span", { class: "list-count" }, headText()),
+      state.mode === "slack" ? viewSwitch(state.query, "list") : null,
+    ]);
     clear(body);
     rows = new Map();
     body.removeAttribute("aria-busy");

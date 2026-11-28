@@ -5,7 +5,7 @@ import pytest
 
 from notmuch_browser.app import create_app
 
-from conftest import SLACK_MESSAGES, SLACK_THREADS
+from conftest import SLACK_MESSAGES, SLACK_THREADS, build_slack_messages
 
 
 @pytest.fixture
@@ -57,13 +57,16 @@ async def test_mail_mode_inbox_has_no_slack(client):
     assert not any(is_slack(t) for t in threads)
 
 
-async def test_slack_mode_shows_only_slack(client):
+async def test_slack_mode_shows_only_slack(client, slack):
     threads = await search(client, "tag:slack")
-    assert len(threads) == SLACK_THREADS
+    resp = await client.get("/api/count", params={"q": "tag:slack", "unit": "threads"})
+    assert (await resp.json())["count"] == SLACK_THREADS
+    assert len(threads) == min(SLACK_THREADS, 50)
     assert all(is_slack(t) for t in threads)
     channel = await search(client, "(tag:slack/acme/general) and tag:slack")
-    assert len(channel) == 1
-    assert channel[0]["total"] == 2
+    assert len(channel) == 2
+    root_thread = next(t for t in channel if t["thread"] == slack.thread_of("slack-root@test"))
+    assert root_thread["total"] == 3
 
 
 async def test_inline_image_part_is_described_and_served(client, slack):
@@ -88,3 +91,81 @@ async def test_unbalanced_query_could_escape_the_wrapper(slack):
     assert int(slack.cli("count", "--", "(foo AND () and not tag:slack")) == 0
     with pytest.raises(Exception):
         slack.cli("count", "--", "foo AND (")
+
+
+# ---------------------------------------------------------------- the stream
+
+
+async def stream(client, q, **params):
+    resp = await client.get("/api/stream", params={"q": q, **params})
+    assert resp.status == 200, await resp.text()
+    return await resp.json()
+
+
+def timestamp_of(message_id):
+    from email.utils import parsedate_to_datetime
+
+    msg = next(m for _c, m, _o in build_slack_messages() if m["Message-ID"] == f"<{message_id}>")
+    return int(parsedate_to_datetime(msg["Date"]).timestamp())
+
+
+async def test_stream_orders_a_channel_by_root_time(client, slack):
+    data = await stream(client, "tag:slack/acme/general")
+    roots = [item["root"]["id"] for item in data["items"]]
+    # The root's thread has a reply later than the other post, and still comes first.
+    assert roots == ["slack-root@test", "slack-post@test"]
+    assert data["has_older"] is False
+    assert data["total"] == 2
+    first = data["items"][0]
+    assert first["thread"] == slack.thread_of("slack-root@test")
+    assert first["replies"] == 2
+    assert first["reply_authors"] == [
+        "Bob <bob@acme.slack.invalid>",
+        "Erin <erin@acme.slack.invalid>",
+    ]
+    assert first["last_reply"] == timestamp_of("slack-late@test")
+    assert first["unread_replies"] == 2
+    assert data["items"][1]["replies"] == 0
+    assert data["items"][1]["last_reply"] is None
+
+
+async def test_stream_keeps_the_root_body_and_drops_reply_bodies(client):
+    data = await stream(client, "tag:slack/acme/general")
+    root = data["items"][0]["root"]
+    assert root["text"].startswith("Notes from the weekly telecon")
+    [image] = root["attachments"]
+    assert image["disposition"] == "inline"
+    assert image["content_type"] == "image/png"
+    raw = str(data)
+    assert "Thanks, the plot looks right" not in raw
+    assert "Late to the party" not in raw
+
+
+async def test_stream_pages_back_in_time(client):
+    newest = await stream(client, "tag:slack", limit=50)
+    assert len(newest["items"]) == 50
+    assert newest["has_older"] is True
+    older = await stream(client, "tag:slack", limit=50, page=1)
+    assert len(older["items"]) == SLACK_THREADS - 50
+    assert older["has_older"] is False
+    first_ids = {item["thread"] for item in newest["items"]}
+    assert not first_ids & {item["thread"] for item in older["items"]}
+    # Every older item is older than every newer one, and each page ascends.
+    for page in (newest, older):
+        times = [item["root"]["timestamp"] for item in page["items"]]
+        assert times == sorted(times)
+    assert older["items"][-1]["root"]["timestamp"] <= newest["items"][0]["root"]["timestamp"]
+    assert newest["items"][-1]["root"]["id"] == "slack-post@test"
+    past = await stream(client, "tag:slack", limit=50, page=2)
+    assert past["items"] == [] and past["has_older"] is False
+
+
+@pytest.mark.parametrize("params", [{"page": "-1"}, {"limit": "0"}, {"limit": "51"}, {"page": "x"}])
+async def test_stream_rejects_bad_paging(client, params):
+    resp = await client.get("/api/stream", params={"q": "tag:slack", **params})
+    assert resp.status == 400
+
+
+async def test_stream_keeps_the_host_check(client):
+    resp = await client.get("/api/stream", params={"q": "tag:slack"}, headers={"Host": "evil.example"})
+    assert resp.status == 403

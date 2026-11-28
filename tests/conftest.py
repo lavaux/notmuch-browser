@@ -196,11 +196,13 @@ def raw8bit(corpus: Corpus) -> str:
 
 
 # Slack messages shaped like slack2notmuch's output (a Slack thread with an inline image
-# and a reply, and a DM). Hand-written so this repo does not depend on the exporter's.
+# and two replies, a second #general post, a DM, and an older #random channel long enough
+# to need a second page). Hand-written so this repo does not depend on the exporter's.
 # Kept out of `build_messages()` so the corpus counts stay fixed: `add_slack` puts them
 # in their own Maildir folder and tags them the way slack2notmuch does.
-SLACK_THREADS = 2
-SLACK_MESSAGES = 3
+SLACK_RANDOM = 55
+SLACK_THREADS = 3 + SLACK_RANDOM
+SLACK_MESSAGES = 5 + SLACK_RANDOM
 
 
 def _slack(msg_id: str, channel: str, subject: str, n: int, sender: str, reply_to=None):
@@ -219,7 +221,7 @@ def _slack(msg_id: str, channel: str, subject: str, n: int, sender: str, reply_t
 
 
 def build_slack_messages() -> list[tuple[str, EmailMessage, list[str]]]:
-    """Return (channel folder, message, extra tags) triples."""
+    """Return (channel folder, message, extra tag operations) triples."""
     root = _slack("slack-root@test", "general", "[#general] Weekly telecon notes", 1, "alice")
     root.set_content("Notes from the weekly telecon, plot attached.\n")
     root.add_attachment(
@@ -229,22 +231,49 @@ def build_slack_messages() -> list[tuple[str, EmailMessage, list[str]]]:
         "slack-reply@test", "general", "Re: [#general] Weekly telecon notes", 2, "bob", "slack-root@test"
     )
     reply.set_content("Thanks, the plot looks right.\n")
+    # Read, so the channel's unread thread count stays at one.
+    post = _slack("slack-post@test", "general", "[#general] Coffee machine fixed", 4, "dave")
+    post.set_content("The coffee machine works again.\n")
     dm = _slack("slack-dm@test", "d0dm", "[#d0dm] Lunch tomorrow", 3, "carol")
     dm.set_content("Lunch tomorrow at noon?\n")
-    return [("general", root, []), ("general", reply, []), ("d0dm", dm, ["slack/dm"])]
+    # Later than every other Slack message: the thread still sits at its root's time.
+    late = _slack(
+        "slack-late@test", "general", "Re: [#general] Weekly telecon notes", 30, "erin", "slack-root@test"
+    )
+    late.set_content("Late to the party: agreed on the plot.\n")
+    out = [
+        ("general", root, []),
+        ("general", reply, []),
+        ("general", post, ["-unread"]),
+        ("d0dm", dm, ["+slack/dm"]),
+        ("general", late, []),
+    ]
+    # Older than #general, read, and enough of them for a second stream page.
+    for i in range(SLACK_RANDOM):
+        msg = _slack(f"slack-random{i}@test", "random", f"[#random] Random note {i}", -100 + i, "frank")
+        msg.set_content(f"Random note number {i}.\n")
+        out.append(("random", msg, []))
+    return out
 
 
 def add_slack(mail: Path, cli) -> None:
     """Deliver the Slack messages under mail/Slack/acme/<channel>/ and tag them."""
-    for n, (channel, msg, _extra) in enumerate(build_slack_messages()):
+    messages = build_slack_messages()
+    channels = sorted({channel for channel, _msg, _ops in messages})
+    for n, (channel, msg, _ops) in enumerate(messages):
         folder = mail / "Slack" / "acme" / channel
         for sub in ("cur", "new", "tmp"):
             (folder / sub).mkdir(parents=True, exist_ok=True)
         (folder / "new" / f"slack-{n}").write_bytes(msg.as_bytes())
     cli("new")
-    for channel, msg, extra in build_slack_messages():
-        tags = ["slack", "slack/acme", f"slack/acme/{channel}", *extra]
-        cli("tag", *[f"+{t}" for t in tags], "-inbox", "--", f'id:"{msg["Message-ID"].strip("<>")}"')
+    # One call per channel rather than one per message: the fixture has dozens.
+    for channel in channels:
+        tags = ["slack", "slack/acme", f"slack/acme/{channel}"]
+        cli("tag", *[f"+{t}" for t in tags], "-inbox", "--", f"path:Slack/acme/{channel}/**")
+    cli("tag", "-unread", "--", "path:Slack/acme/random/**")
+    for _channel, msg, ops in messages:
+        if ops:
+            cli("tag", *ops, "--", f'id:"{msg["Message-ID"].strip("<>")}"')
 
 
 @pytest.fixture

@@ -190,6 +190,20 @@ class Notmuch:
             query,
         )
 
+    async def search_oldest_first(self, query: str, offset: int = 0, limit: int = 50) -> list[dict]:
+        """Thread summaries ordered by their oldest matching message. For a thread whose
+        root matches, that is the root, and the summary `timestamp` is the root's time."""
+        return await self._json(
+            "search",
+            "--format=json",
+            "--output=summary",
+            "--sort=oldest-first",
+            f"--offset={int(offset)}",
+            f"--limit={int(limit)}",
+            "--",
+            query,
+        )
+
     async def count(self, query: str, unit: str = "messages") -> int:
         if unit not in ("messages", "threads"):
             raise BadQuery("unit must be messages or threads")

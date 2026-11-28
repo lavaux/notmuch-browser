@@ -6,12 +6,14 @@ import { createSidebar } from "./sidebar.js";
 import { createTopbar } from "./topbar.js";
 import { createThreadList } from "./threadlist.js";
 import { createReader } from "./reader.js";
+import { createStream } from "./stream.js";
 import { queryTerms } from "./format.js";
 import { scoped } from "./scope.js";
 
 export function start(root) {
   let m = "mail";
   let q = router.DEFAULT_QUERY;
+  let layout = "panes";
   let selected = null;
   let thread = null;
   let offset = 0;
@@ -23,7 +25,7 @@ export function start(root) {
   const topbar = createTopbar({
     onSearch: (query) => go({ q: query, t: null }),
     onMode: (mode) => {
-      if (mode !== m) go({ m: mode, q: router.defaultQuery(mode), t: null });
+      if (mode !== m) go({ m: mode, q: router.defaultQuery(mode), t: null, v: "stream" });
     },
     onMenu: () => shell.classList.toggle("rail-open"),
   });
@@ -35,8 +37,17 @@ export function start(root) {
     onBack: () => go({ q, t: null }),
     onSearch: (query) => go({ q: query, t: null }),
   });
+  const stream = createStream();
   const scrim = h("div", { class: "scrim", onclick: () => shell.classList.remove("rail-open") });
-  const shell = h("div", { class: "shell", "data-view": "list" }, sidebar.el, list.el, reader.el, scrim);
+  const shell = h(
+    "div",
+    { class: "shell", "data-view": "list", "data-layout": "panes" },
+    sidebar.el,
+    list.el,
+    reader.el,
+    stream.el,
+    scrim,
+  );
   root.append(topbar.el, shell);
 
   // ----------------------------------------------------------------- navigation
@@ -47,9 +58,13 @@ export function start(root) {
     apply(router.read());
   }
 
-  function apply({ m: nextM, q: nextQ, t: nextT }) {
+  function apply({ m: nextM, q: nextQ, t: nextT, v: nextV }) {
     shell.classList.remove("rail-open");
     const modeChanged = nextM !== m;
+    const nextLayout = router.layoutOf({ m: nextM, v: nextV, t: nextT });
+    const layoutChanged = nextLayout !== layout;
+    layout = nextLayout;
+    shell.dataset.layout = layout;
     if (modeChanged) {
       m = nextM;
       shell.dataset.mode = m;
@@ -57,8 +72,10 @@ export function start(root) {
       sidebar.setMode(m);
       loadSavedCounts();
     }
-    // A mode switch re-runs the search even when the query text is the same (`*` in both).
-    if (nextQ !== q || modeChanged) {
+    // A mode switch re-runs the search even when the query text is the same (`*` in both),
+    // and so does a switch between the stream and the panes, which show different results.
+    const queryChanged = nextQ !== q || modeChanged;
+    if (queryChanged) {
       q = nextQ;
       reader.setTerms(queryTerms(q));
       topbar.setQuery(q);
@@ -66,7 +83,16 @@ export function start(root) {
       selected = null;
       reader.empty();
       thread = null;
-      runSearch();
+    }
+    if (layout === "stream") {
+      if (queryChanged || layoutChanged) {
+        if (searchAbort) searchAbort.abort();
+        stream.load(q);
+      }
+    } else {
+      stream.abort();
+      // Coming back from the stream, the list may hold another query's threads.
+      if (queryChanged || layoutChanged) runSearch();
     }
     if (nextT !== selected) openThread(nextT);
     shell.dataset.view = nextT ? "reader" : "list";
@@ -276,6 +302,7 @@ export function start(root) {
         break;
       case "j":
       case "k": {
+        if (layout === "stream") return;
         const threads = list.threads;
         if (!threads.length) return;
         const index = threads.findIndex((t) => t.thread === selected);

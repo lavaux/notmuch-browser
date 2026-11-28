@@ -14,7 +14,7 @@ if (!config) {
   process.exit(2);
 }
 mkdirSync(out, { recursive: true });
-const PORT = 8799;
+const PORT = Number(process.env.SHOTS_PORT || 8799);
 const BASE = `http://127.0.0.1:${PORT}`;
 let failures = 0;
 // Reduced motion leaves a 0.01ms transition on everything, so wait a moment before capturing.
@@ -31,24 +31,32 @@ const server = spawn(".venv/bin/notmuch-browser", ["--notmuch-config", config, "
   stdio: ["ignore", "pipe", "inherit"],
 });
 await new Promise((resolve, reject) => {
-  server.stdout.on("data", (d) => String(d).includes("serving on") && resolve());
-  server.on("exit", (c) => reject(new Error(`server exited ${c}`)));
-  setTimeout(() => {
+  // Cleared once the server is up: left running, it killed the server 15 s into the checks.
+  const timer = setTimeout(() => {
     server.kill();
     reject(new Error("server did not start"));
   }, 15000);
+  server.stdout.on("data", (d) => {
+    if (String(d).includes("serving on")) {
+      clearTimeout(timer);
+      resolve();
+    }
+  });
+  server.on("exit", (c) => reject(new Error(`server exited ${c}`)));
 });
 
 const browser = await chromium.launch();
 const consoleErrors = [];
 
-async function open({ width, height, scheme = "light", hash = "" }) {
+// `wait` names what shows once the page has loaded: a list row, a state box, or, in the
+// Slack stream, a message.
+async function open({ width, height, scheme = "light", hash = "", wait = ".thread, .state-box, .stream-item" }) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: "reduce" });
   const page = await context.newPage();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(`${m.text()} @ ${page.url()}`));
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
   await page.goto(`${BASE}/${hash}`);
-  await page.waitForSelector(".thread, .state-box", { timeout: 10000 });
+  await page.waitForSelector(wait, { timeout: 10000 });
   return { context, page };
 }
 
@@ -67,7 +75,7 @@ try {
   {
     const { context, page } = await open({ width: 1440, height: 900, hash: "#q=*" });
     check("list renders threads", (await page.locator(".thread").count()) === 9);
-    check("All mail shows an empty search field and a plain title", (await page.locator("#search").inputValue()) === "" && (await page.locator(".list-title").innerText()) === "All mail");
+    check("All mail shows an empty search field and a plain title", (await page.locator("#search").inputValue()) === "" && (await page.locator(".list .list-title").innerText()) === "All mail");
     check("unread rows are marked", (await page.locator(".thread.is-unread").count()) > 0);
     // Top bar layout: no stray menu button on desktop, search centred in the 56px bar.
     check("the menu button is hidden on desktop", !(await page.locator(".menu-button").isVisible()));
@@ -185,10 +193,13 @@ try {
     check("Mail mode All mail shows no Slack thread", (await page.locator(".thread", { hasText: /Weekly telecon|Lunch tomorrow/ }).count()) === 0);
     check("Mail mode hides the Slack tags in the rail", (await page.locator(".rail-item", { hasText: /^slack/ }).count()) === 0);
     await page.getByRole("button", { name: "Slack", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".list-title")?.textContent === "All Slack" && document.querySelectorAll(".thread").length > 0, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelectorAll(".stream-item").length > 0, null, { timeout: 5000 }).catch(() => {});
+    check("All mail to Slack opens the stream", (await page.locator(".stream-item").count()) > 0 && !page.url().includes("v="));
+    await page.locator(".stream .view-switch a", { hasText: "List" }).click();
+    await page.waitForFunction(() => document.querySelector(".list .list-title")?.textContent === "All Slack" && document.querySelectorAll(".thread").length > 0, null, { timeout: 5000 }).catch(() => {});
     const slackRows = await page.locator(".thread").count();
-    check("All mail to Slack shows only the Slack threads", slackRows === 2 && (await page.locator(".thread", { hasText: "Weekly telecon" }).count()) === 1, `rows=${slackRows}`);
-    check("a Slack row shows its channel as one #pill", (await page.locator(".thread .tag-pill", { hasText: "#general" }).count()) === 1 && (await page.locator(".thread .tag-pill", { hasText: /^slack/ }).count()) === 0);
+    check("the Slack list shows only the Slack threads", slackRows === 50 && (await page.locator(".thread", { hasText: "Weekly telecon" }).count()) === 1 && (await page.locator(".thread", { hasText: /Plain greeting|Long thread/ }).count()) === 0, `rows=${slackRows}`);
+    check("a Slack row shows its channel as one #pill", (await page.locator(".thread .tag-pill", { hasText: "#general" }).count()) === 2 && (await page.locator(".thread .tag-pill", { hasText: /^slack/ }).count()) === 0);
     check("the URL carries the Slack mode", page.url().includes("m=slack"));
     check("the search field speaks of Slack", ((await page.locator("#search").getAttribute("placeholder")) || "").startsWith("Search Slack"));
     check("the Slack switch is pressed", (await page.getByRole("button", { name: "Slack", exact: true }).getAttribute("aria-pressed")) === "true");
@@ -206,22 +217,22 @@ try {
     await shot(page, `${out}/desktop-light-slack.png`);
     await page.reload();
     await page.waitForSelector(".thread");
-    check("the Slack mode survives a reload", (await page.locator(".list-title").innerText()) === "All Slack");
+    check("the Slack mode and the list view survive a reload", (await page.locator(".list .list-title").innerText()) === "All Slack" && page.url().includes("v=list"));
     await page.getByRole("button", { name: "Mail", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".list-title")?.textContent === "All mail" || document.querySelector(".list-query")?.textContent === "tag:inbox", null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector(".list .list-title")?.textContent === "All mail" || document.querySelector(".list .list-query")?.textContent === "tag:inbox", null, { timeout: 5000 }).catch(() => {});
     await page.goto(`${BASE}/#q=*`);
-    await page.waitForFunction(() => document.querySelector(".list-title")?.textContent === "All mail" && document.querySelectorAll(".thread").length > 0, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector(".list .list-title")?.textContent === "All mail" && document.querySelectorAll(".thread").length > 0, null, { timeout: 5000 }).catch(() => {});
     check("back in Mail, All mail has its 9 threads", (await page.locator(".thread").count()) === 9);
     await context.close();
   }
   {
-    const { context, page } = await open({ width: 1440, height: 900, scheme: "dark", hash: "#m=slack&q=*" });
+    const { context, page } = await open({ width: 1440, height: 900, scheme: "dark", hash: "#m=slack&v=list&q=*" });
     await page.locator(".thread", { hasText: "Weekly telecon" }).click();
     await page.waitForSelector(".inline-image");
     await shot(page, `${out}/desktop-dark-slack.png`);
     await context.close();
-    const phone = await open({ width: 390, height: 844, hash: "#m=slack&q=*" });
-    check("the mode switch fits on a phone", await phone.page.locator(".mode-switch").isVisible());
+    const phone = await open({ width: 390, height: 844, hash: "#m=slack&v=list&q=*" });
+    check("the mode switch fits on a phone", await phone.page.locator(".topbar .mode-switch").isVisible());
     const slackFit = await phone.page.locator("#search").evaluate((input) => {
       const style = getComputedStyle(input);
       const ctx = document.createElement("canvas").getContext("2d");
@@ -230,6 +241,86 @@ try {
     });
     check("the phone placeholder fits in Slack mode", slackFit);
     await shot(phone.page, `${out}/mobile-light-slack-list.png`);
+    await phone.context.close();
+  }
+
+  // -------------------------------------------------------- Slack stream
+  {
+    const GENERAL = `#m=slack&q=${encodeURIComponent("tag:slack/acme/general")}`;
+    const { context, page } = await open({ width: 1440, height: 900, hash: GENERAL, wait: ".stream-item" });
+    check("a Slack channel opens as a stream, not the panes", (await page.locator(".stream").isVisible()) && !(await page.locator(".list").isVisible()) && !page.url().includes("v="));
+    const times = await page.locator(".stream-item").evaluateAll((els) => els.map((el) => Number(el.dataset.timestamp)));
+    check("stream messages run oldest to newest", times.length === 2 && times[0] < times[1], JSON.stringify(times));
+    const root = page.locator(".stream-item", { hasText: "Notes from the weekly telecon" });
+    const lone = page.locator(".stream-item", { hasText: "coffee machine" });
+    check("only a message with replies has a replies button", (await root.locator(".stream-replies").count()) === 1 && (await lone.locator(".stream-replies").count()) === 0);
+    await root.locator(".stream-replies").click();
+    await page.waitForFunction(() => document.querySelectorAll(".stream-reply").length === 2, null, { timeout: 5000 }).catch(() => {});
+    check("clicking the replies unfolds them in place", (await root.locator(".stream-reply").count()) === 2 && (await root.locator(".stream-reply", { hasText: "Late to the party" }).isVisible()) && (await root.locator(".stream-replies").getAttribute("aria-expanded")) === "true");
+    check("the root keeps its inline image in the stream", (await root.locator(".inline-image").count()) === 1 && (await page.locator("iframe").count()) === 0);
+    check("a single channel shows no #channel label", (await page.locator(".stream-channel").first().isVisible()) === false);
+    await shot(page, `${out}/desktop-light-slack-stream.png`);
+    await root.locator(".stream-replies").click();
+    await page.waitForFunction(() => !document.querySelector(".stream-reply")?.checkVisibility(), null, { timeout: 5000 }).catch(() => {});
+    check("a second click folds the replies", !(await root.locator(".stream-reply").first().isVisible()) && (await root.locator(".stream-replies").getAttribute("aria-expanded")) === "false");
+
+    await root.hover();
+    await root.locator(".stream-open").click();
+    await page.waitForSelector(".reader .message", { timeout: 5000 }).catch(() => {});
+    check("Open thread shows the reader for that thread", page.url().includes("t=") && (await page.locator(".reader").isVisible()) && (await page.locator(".reader", { hasText: "Weekly telecon" }).count()) === 1);
+    await page.locator(".rail-item", { hasText: /^random/ }).click();
+    await page.waitForSelector(".stream-item", { timeout: 5000 }).catch(() => {});
+    check("after Open thread, a rail link comes back to the stream", (await page.locator(".stream").isVisible()) && !page.url().includes("v=list"));
+
+    await page.goto(`${BASE}/#m=slack&q=*`);
+    await page.waitForFunction(() => document.querySelectorAll(".stream-item").length >= 50, null, { timeout: 5000 }).catch(() => {});
+    const view = await page.locator(".stream-body").evaluate((b) => {
+      const last = [...b.querySelectorAll(".stream-item")].pop().getBoundingClientRect();
+      const box = b.getBoundingClientRect();
+      return { top: b.scrollTop, inside: last.bottom <= box.bottom + 1 && last.bottom > box.top, items: b.querySelectorAll(".stream-item").length };
+    });
+    check("All Slack opens scrolled to the newest message", view.items === 50 && view.top > 0 && view.inside, JSON.stringify(view));
+    check("All Slack labels each message with its #channel", (await page.locator(".stream-item", { hasText: "Lunch tomorrow" }).locator(".stream-channel", { hasText: "#d0dm" }).isVisible()) && (await page.locator(".stream-channel", { hasText: "#random" }).first().isVisible()));
+    check("the Slack stream shows no mail", (await page.locator(".stream-item", { hasText: /Plain greeting|Long thread|Mixed tags/ }).count()) === 0);
+    // Scroll to just below the top so native scroll anchoring would show if it were active.
+    await page.locator(".stream-body").evaluate((b) => { b.scrollTop = 4; });
+    const anchor = page.locator(".stream-item").first();
+    const anchorId = await anchor.getAttribute("data-thread");
+    const before = (await anchor.boundingBox()).y;
+    await page.getByRole("button", { name: "Show older messages" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".stream-item").length > 50, null, { timeout: 5000 }).catch(() => {});
+    const ids = await page.locator(".stream-item").evaluateAll((els) => els.map((el) => el.dataset.thread));
+    const after = (await page.locator(`.stream-item[data-thread="${anchorId}"]`).boundingBox()).y;
+    check("Show older messages adds the older ones once", ids.length === 58 && new Set(ids).size === ids.length && (await page.getByRole("button", { name: "Show older messages" }).count()) === 0, `n=${ids.length}`);
+    check("loading older messages keeps the view on the same message", Math.abs(after - before) <= 4, `before=${before} after=${after}`);
+    check("the Slack mode has the List | Stream switch", await page.locator(".stream .view-switch").isVisible());
+    await page.locator(".stream .view-switch a", { hasText: "List" }).click();
+    await page.waitForSelector(".thread");
+    check("the switch shows the list and writes v=list", page.url().includes("v=list") && (await page.locator(".list").isVisible()) && !(await page.locator(".stream").isVisible()));
+    await page.locator(".rail-item", { hasText: /^general/ }).click();
+    await page.waitForFunction(() => document.querySelector(".list .list-query")?.textContent.includes("general") && document.querySelectorAll(".list .thread").length === 2, null, { timeout: 5000 }).catch(() => {});
+    check("in the list view a rail link keeps the list", page.url().includes("v=list") && (await page.locator(".thread").count()) === 2);
+    await page.locator(".list .view-switch a", { hasText: "Stream" }).click();
+    await page.waitForSelector(".stream-item", { timeout: 5000 }).catch(() => {});
+    check("Stream comes back from the list", (await page.locator(".stream").isVisible()) && !page.url().includes("v="));
+    await page.getByRole("button", { name: "Mail", exact: true }).click();
+    await page.waitForSelector(".thread");
+    check("the Mail mode has no view switch", (await page.locator(".list .view-switch").count()) === 0 && (await page.locator(".view-switch").first().isVisible()) === false && (await page.locator(".stream").isVisible()) === false);
+    await context.close();
+  }
+  {
+    const GENERAL = `#m=slack&q=${encodeURIComponent("tag:slack/acme/general")}`;
+    const { context, page } = await open({ width: 1440, height: 900, scheme: "dark", hash: GENERAL, wait: ".stream-item" });
+    await page.locator(".stream-replies").first().click();
+    await page.waitForSelector(".stream-reply");
+    await shot(page, `${out}/desktop-dark-slack-stream.png`);
+    await context.close();
+    const phone = await open({ width: 390, height: 844, hash: GENERAL, wait: ".stream-item" });
+    await phone.page.locator(".stream-replies").first().click();
+    await phone.page.waitForSelector(".stream-reply");
+    const width = await phone.page.evaluate(() => document.documentElement.scrollWidth);
+    check("the stream fits a phone without sideways scroll", width <= 390, `scrollWidth=${width}`);
+    await shot(phone.page, `${out}/mobile-light-slack-stream.png`);
     await phone.context.close();
   }
 

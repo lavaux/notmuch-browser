@@ -31,7 +31,7 @@ Local server on 127.0.0.1, started from a terminal with `notmuch-browser`. The d
 - Search (notmuch syntax, 50 threads per page), tag list with lazily loaded unread counts, thread reading, flag and free-form tag add and remove with undo.
 - Message bodies: text first. HTML-only mail is sanitised and shown in a sandboxed frame. Remote images never load. Attachments download as attachments.
 - Light and dark themes: system preference by default, a header toggle overrides it.
-- A Mail | Slack switch. Slack exports converted to email by the exporter's `slack2notmuch` tool carry `tag:slack`; the Mail mode hides them and the Slack mode shows only them, with channels grouped by workspace. It is a view onto notmuch tags: the import happens outside, so the indexing non-goal stands.
+- A Mail | Slack switch. Slack exports converted to email by the exporter's `slack2notmuch` tool carry `tag:slack`; the Mail mode hides them and the Slack mode shows only them, with channels grouped by workspace. The Slack mode opens as a message stream in chat order, where a message with replies unfolds them in place; a List | Stream switch returns to the thread list. It is a view onto notmuch tags: the import happens outside, so the indexing non-goal stands.
 - Non-goals: compose, reply, send, delete, indexing, authentication, TLS, offline mode.
 - Terms to keep: thread, message, tag, query. Saved searches shown are `inbox`, `unread`, `flagged`.
 - Undecided: which keys beyond `/`, `j`, `k`, `f`, `t` exist.

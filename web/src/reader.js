@@ -18,7 +18,7 @@ function textNodes(text, terms) {
   );
 }
 
-function textBody(text, terms) {
+export function textBody(text, terms) {
   const wrap = h("div", { class: "text" });
   for (const block of textBlocks(text)) {
     if (!block.text) continue;
@@ -89,7 +89,7 @@ function messageBody(msg, terms) {
   return wrap;
 }
 
-function attachments(msg) {
+export function attachments(msg) {
   if (!msg.attachments.length) return null;
   return h(
     "ul",
@@ -112,7 +112,7 @@ function attachments(msg) {
 
 // Slack messages carry their images as inline parts (slack2notmuch); show them under the
 // text, at the column width. The chips below still offer each file for download.
-function inlineImages(msg) {
+export function inlineImages(msg) {
   const images = msg.attachments.filter((a) => a.disposition === "inline" && INLINE_IMAGE.test(a.content_type || ""));
   if (!images.length) return null;
   return h(

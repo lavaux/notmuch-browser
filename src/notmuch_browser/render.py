@@ -194,6 +194,30 @@ def thread_view(thread_id: str, nested: list) -> dict[str, Any]:
     return {"thread": thread_id, "subject": subject, "messages": messages}
 
 
+def stream_item(thread_id: str, nested: list) -> dict[str, Any] | None:
+    """One entry of the Slack stream: the root message in full, and only a summary of the
+    replies. Their bodies are left out; the UI loads the thread when they are unfolded."""
+    messages = thread_view(thread_id, nested)["messages"]
+    if not messages:
+        return None
+    root, replies = messages[0], messages[1:]
+    authors: list[str] = []
+    for reply in replies:
+        sender = reply["headers"]["from"]
+        if sender not in authors:
+            authors.append(sender)
+    tags = sorted({tag for message in messages for tag in message["tags"]})
+    return {
+        "thread": thread_id,
+        "root": root,
+        "replies": len(replies),
+        "reply_authors": authors,
+        "last_reply": max((r["timestamp"] or 0 for r in replies), default=None),
+        "unread_replies": sum("unread" in r["tags"] for r in replies),
+        "tags": tags,
+    }
+
+
 def html_document_for(message: dict) -> str | None:
     """The sanitised standalone HTML document of a message, or None without HTML."""
     _, html = collect_bodies(message)

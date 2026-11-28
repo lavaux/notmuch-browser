@@ -166,6 +166,39 @@ async def api_search(request: web.Request) -> web.Response:
     )
 
 
+async def api_stream(request: web.Request) -> web.Response:
+    """Threads as a chat stream: newest page first, each page in ascending root time.
+
+    Page 0 is the newest `limit` threads, page 1 the ones before, and so on. Threads are
+    ordered by their oldest matching message (the root, for a channel), so a thread with
+    a late reply stays where it started, as in Slack.
+    """
+    nm = request.app[NM]
+    query = request.query.get("q", "").strip() or "*"
+    page = int_param(request, "page", 0, 0, 200_000)
+    limit = int_param(request, "limit", PAGE_SIZE, 1, PAGE_SIZE)
+    total = await nm.count(query, "threads")
+    end = max(0, total - page * limit)
+    offset = max(0, end - limit)
+    rows = await nm.search_oldest_first(query, offset, end - offset) if end else []
+    ids = [row["thread"] for row in rows]
+    shown = await asyncio.gather(*(nm.show_thread(t) for t in ids), return_exceptions=True)
+    items = []
+    for thread_id, nested in zip(ids, shown):
+        # A thread can vanish if `notmuch new` runs between the search and the show.
+        if isinstance(nested, NotFound):
+            continue
+        if isinstance(nested, BaseException):
+            raise nested
+        item = render.stream_item(thread_id, nested)
+        if item:
+            items.append(item)
+    items.sort(key=lambda item: item["root"]["timestamp"] or 0)
+    return web.json_response(
+        {"items": items, "page": page, "limit": limit, "total": total, "has_older": offset > 0}
+    )
+
+
 async def api_count(request: web.Request) -> web.Response:
     query = request.query.get("q", "").strip() or "*"
     unit = request.query.get("unit", "messages")
@@ -303,6 +336,7 @@ def create_app(nm: Notmuch, static_dir: Path | None = None) -> web.Application:
     app[STATIC] = static_dir or default_static_dir()
     app[COUNTS] = {}
     app.router.add_get("/api/search", api_search)
+    app.router.add_get("/api/stream", api_stream)
     app.router.add_get("/api/count", api_count)
     app.router.add_get("/api/tags", api_tags)
     app.router.add_get("/api/tags/counts", api_tag_counts)

@@ -150,6 +150,32 @@
   display: none;
 }
 
+/* The Slack stream takes the list and reader columns. */
+.stream {
+  display: none;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.shell[data-layout="stream"] {
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+}
+
+.shell[data-layout="stream"] .list,
+.shell[data-layout="stream"] .reader {
+  display: none;
+}
+
+.shell[data-layout="stream"] .stream {
+  display: flex;
+}
+
 /* Narrow desktop and tablet: the tag rail becomes a drawer. */
 @media (max-width: 1099px) {
   :root {
@@ -194,6 +220,14 @@
     transform: none;
     visibility: visible;
     transition: transform 160ms var(--ease-out), visibility 0s;
+  }
+
+  .shell[data-layout="stream"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stream {
+    grid-column: 1 / -1;
   }
 
   .shell.rail-open .scrim {
@@ -247,5 +281,12 @@
   .shell[data-view="list"] .reader,
   .shell[data-view="reader"] .list {
     display: none;
+  }
+
+  .stream {
+    grid-row: 1;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
   }
 }

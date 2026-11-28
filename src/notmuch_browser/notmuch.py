@@ -190,18 +190,25 @@ class Notmuch:
             query,
         )
 
-    async def search_oldest_first(self, query: str, offset: int = 0, limit: int = 50) -> list[dict]:
-        """Thread summaries ordered by their oldest matching message. For a thread whose
-        root matches, that is the root, and the summary `timestamp` is the root's time."""
+    async def summary(self, query: str, sort: str, limit: int | None = None) -> list[dict]:
+        """Thread summaries in `sort` order. A summary's `timestamp` is that of the thread's
+        newest (newest-first) or oldest (oldest-first) *matching* message, and its `query`
+        lists the ids of the matching, then the other, messages of the thread."""
+        if sort not in ("newest-first", "oldest-first"):
+            raise BadQuery("sort must be newest-first or oldest-first")
+        args = ["search", "--format=json", "--output=summary", f"--sort={sort}"]
+        if limit is not None:
+            args.append(f"--limit={int(limit)}")
+        return await self._json(*args, "--", query)
+
+    async def show_threads(self, thread_ids: list[str]) -> list:
+        """The nested `show` JSON of several whole threads in one process. The output says
+        nothing about which thread is which: map it back by message id."""
+        if not thread_ids:
+            return []
+        query = " or ".join(thread_query(t) for t in thread_ids)
         return await self._json(
-            "search",
-            "--format=json",
-            "--output=summary",
-            "--sort=oldest-first",
-            f"--offset={int(offset)}",
-            f"--limit={int(limit)}",
-            "--",
-            query,
+            "show", "--format=json", "--entire-thread=true", "--include-html", "--", query
         )
 
     async def count(self, query: str, unit: str = "messages") -> int:

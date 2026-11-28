@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from aiohttp import web
 
-from . import render
+from . import render, stream
 from .notmuch import (
     BadQuery,
     DatabaseBusy,
@@ -25,6 +25,7 @@ PAGE_SIZE = 50
 COUNTS_TTL = 30.0
 MAX_BATCH = 1000
 MAX_TAGS_PER_REQUEST = 20
+MAX_STREAM_EXCLUDE = 500
 NM = web.AppKey("nm", Notmuch)
 STATIC = web.AppKey("static", Path)
 COUNTS = web.AppKey("counts", dict)
@@ -167,36 +168,23 @@ async def api_search(request: web.Request) -> web.Response:
 
 
 async def api_stream(request: web.Request) -> web.Response:
-    """Threads as a chat stream: newest page first, each page in ascending root time.
+    """Threads as a chat stream: the newest page first, each page in ascending root time.
 
-    Page 0 is the newest `limit` threads, page 1 the ones before, and so on. Threads are
-    ordered by their oldest matching message (the root, for a channel), so a thread with
-    a late reply stays where it started, as in Slack.
+    Without `before` the page is the newest one. Each answer carries the cursor of the page
+    before it in `older` ({before, exclude}), which the client sends back as is.
     """
     nm = request.app[NM]
     query = request.query.get("q", "").strip() or "*"
-    page = int_param(request, "page", 0, 0, 200_000)
     limit = int_param(request, "limit", PAGE_SIZE, 1, PAGE_SIZE)
-    total = await nm.count(query, "threads")
-    end = max(0, total - page * limit)
-    offset = max(0, end - limit)
-    rows = await nm.search_oldest_first(query, offset, end - offset) if end else []
-    ids = [row["thread"] for row in rows]
-    shown = await asyncio.gather(*(nm.show_thread(t) for t in ids), return_exceptions=True)
-    items = []
-    for thread_id, nested in zip(ids, shown):
-        # A thread can vanish if `notmuch new` runs between the search and the show.
-        if isinstance(nested, NotFound):
-            continue
-        if isinstance(nested, BaseException):
-            raise nested
-        item = render.stream_item(thread_id, nested)
-        if item:
-            items.append(item)
-    items.sort(key=lambda item: item["root"]["timestamp"] or 0)
-    return web.json_response(
-        {"items": items, "page": page, "limit": limit, "total": total, "has_older": offset > 0}
+    before = int_param(request, "before", -1, 0, 2**40)
+    exclude = [t for t in request.query.get("exclude", "").split(",") if t]
+    if len(exclude) > MAX_STREAM_EXCLUDE:
+        raise BadQuery(f"exclude takes at most {MAX_STREAM_EXCLUDE} thread ids")
+    total, data = await asyncio.gather(
+        nm.count(query, "threads"),
+        stream.page(nm, query, None if before < 0 else before, exclude, limit),
     )
+    return web.json_response({**data, "limit": limit, "total": total})
 
 
 async def api_count(request: web.Request) -> web.Response:

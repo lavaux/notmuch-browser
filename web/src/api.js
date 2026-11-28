@@ -48,7 +48,9 @@ export function post(path, body) {
 
 export const api = {
   search: (q, offset, signal) => get("/api/search", { q, offset }, signal),
-  stream: (q, page, signal) => get("/api/stream", { q, page }, signal),
+  // `older` is the cursor a previous page returned, or null for the newest page.
+  stream: (q, older, signal) =>
+    get("/api/stream", { q, before: older?.before, exclude: older?.exclude.join(",") || null }, signal),
   count: (q, unit) => get("/api/count", { q, unit }),
   tags: () => get("/api/tags"),
   tagCounts: () => get("/api/tags/counts"),

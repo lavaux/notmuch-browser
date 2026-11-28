@@ -141,26 +141,75 @@ async def test_stream_keeps_the_root_body_and_drops_reply_bodies(client):
     assert "Late to the party" not in raw
 
 
+async def walk(client, q, limit):
+    """Every page of a stream by its cursor, newest page first."""
+    pages = [await stream(client, q, limit=limit)]
+    while pages[-1]["older"]:
+        older = pages[-1]["older"]
+        pages.append(
+            await stream(client, q, limit=limit, before=older["before"], exclude=",".join(older["exclude"]))
+        )
+        assert len(pages) < 200
+    return pages
+
+
 async def test_stream_pages_back_in_time(client):
     newest = await stream(client, "tag:slack", limit=50)
     assert len(newest["items"]) == 50
     assert newest["has_older"] is True
-    older = await stream(client, "tag:slack", limit=50, page=1)
-    assert len(older["items"]) == SLACK_THREADS - 50
-    assert older["has_older"] is False
-    first_ids = {item["thread"] for item in newest["items"]}
-    assert not first_ids & {item["thread"] for item in older["items"]}
-    # Every older item is older than every newer one, and each page ascends.
-    for page in (newest, older):
+    assert newest["total"] == SLACK_THREADS
+    assert newest["items"][-1]["root"]["id"] == "slack-post@test"
+    pages = await walk(client, "tag:slack", 50)
+    assert [len(p["items"]) for p in pages] == [50, SLACK_THREADS - 50]
+    assert pages[-1]["has_older"] is False and pages[-1]["older"] is None
+    for page in pages:
         times = [item["root"]["timestamp"] for item in page["items"]]
         assert times == sorted(times)
-    assert older["items"][-1]["root"]["timestamp"] <= newest["items"][0]["root"]["timestamp"]
-    assert newest["items"][-1]["root"]["id"] == "slack-post@test"
-    past = await stream(client, "tag:slack", limit=50, page=2)
-    assert past["items"] == [] and past["has_older"] is False
+    assert pages[1]["items"][-1]["root"]["timestamp"] <= pages[0]["items"][0]["root"]["timestamp"]
 
 
-@pytest.mark.parametrize("params", [{"page": "-1"}, {"limit": "0"}, {"limit": "51"}, {"page": "x"}])
+@pytest.mark.parametrize("q", ["tag:slack", "tag:slack and tag:unread", "tag:slack/acme/general", "*"])
+@pytest.mark.parametrize("limit", [1, 7, 50])
+async def test_stream_cursor_walks_notmuch_order_exactly(client, slack, q, limit):
+    # The cursor must give exactly the threads, in exactly the order, of notmuch's own
+    # oldest-first thread order, which the offset paging used.
+    import json
+
+    expected = [row["thread"] for row in json.loads(slack.cli("search", "--format=json", "--output=summary", "--sort=oldest-first", "--", q))]
+    pages = await walk(client, q, limit)
+    got = [item["thread"] for page in reversed(pages) for item in sorted(page["items"], key=lambda i: expected.index(i["thread"]))]
+    assert got == expected
+
+
+async def test_stream_cursor_handles_threads_in_the_same_second(client, slack):
+    # More threads at one second than a page holds: the cursor excludes the ones shown.
+    from email.utils import format_datetime
+    from datetime import datetime, timezone
+
+    folder = slack.mail / "Slack" / "acme" / "ties"
+    for sub in ("cur", "new", "tmp"):
+        (folder / sub).mkdir(parents=True, exist_ok=True)
+    for n in range(5):
+        msg = build_slack_messages()[0][1]
+        del msg["Message-ID"], msg["Date"], msg["Subject"]
+        msg["Message-ID"] = f"<tie{n}@test>"
+        msg["Subject"] = f"[#ties] Tie {n}"
+        msg["Date"] = format_datetime(datetime(2026, 3, 1, tzinfo=timezone.utc))
+        (folder / "new" / f"tie-{n}").write_bytes(msg.as_bytes())
+    slack.cli("new")
+    slack.cli("tag", "+slack", "+slack/acme/ties", "--", "path:Slack/acme/ties/**")
+    pages = await walk(client, "tag:slack/acme/ties", 2)
+    ids = [item["root"]["id"] for page in pages for item in page["items"]]
+    assert sorted(ids) == [f"tie{n}@test" for n in range(5)]
+    assert [len(p["items"]) for p in pages] == [2, 2, 1]
+
+
+async def test_stream_rejects_an_unbalanced_query(client):
+    resp = await client.get("/api/stream", params={"q": "tag:slack) or (tag:inbox"})
+    assert resp.status == 400
+
+
+@pytest.mark.parametrize("params", [{"before": "-1"}, {"limit": "0"}, {"limit": "51"}, {"before": "x"}, {"exclude": "zz"}])
 async def test_stream_rejects_bad_paging(client, params):
     resp = await client.get("/api/stream", params={"q": "tag:slack", **params})
     assert resp.status == 400

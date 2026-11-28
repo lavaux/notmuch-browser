@@ -91,7 +91,7 @@ export function createStream() {
   let q = "*";
   let terms = [];
   let items = [];
-  let page = 0;
+  let older = null; // the cursor of the page before the oldest one shown
   let hasOlder = false;
   let total = 0;
   let status = "idle";
@@ -326,7 +326,7 @@ export function createStream() {
     q = query;
     terms = queryTerms(q);
     items = [];
-    page = 0;
+    older = null;
     hasOlder = false;
     total = 0;
     loadingOlder = false;
@@ -336,8 +336,9 @@ export function createStream() {
     error = null;
     render();
     try {
-      const data = await api.stream(scoped(q, "slack"), 0, signal);
+      const data = await api.stream(scoped(q, "slack"), null, signal);
       items = data.items;
+      older = data.older;
       hasOlder = data.has_older;
       total = data.total;
       status = "idle";
@@ -360,10 +361,10 @@ export function createStream() {
       olderButton.textContent = "Loading…";
     }
     try {
-      const data = await api.stream(scoped(q, "slack"), page + 1, signal);
+      const data = await api.stream(scoped(q, "slack"), older, signal);
       const seen = new Set(items.map((item) => item.thread));
-      const older = data.items.filter((item) => !seen.has(item.thread));
-      page += 1;
+      const fresh = data.items.filter((item) => !seen.has(item.thread));
+      older = data.older;
       hasOlder = data.has_older;
       total = data.total;
       loadingOlder = false;
@@ -371,12 +372,12 @@ export function createStream() {
       // that was on screen where it was. `overflow-anchor: none` on the body leaves this
       // correction as the only one.
       const before = body.scrollHeight;
-      const nodes = itemNodes(older);
+      const nodes = itemNodes(fresh);
       const firstDay = feed.querySelector(".stream-day");
-      const lastNew = older.length ? dayKey(older[older.length - 1].root.timestamp) : null;
+      const lastNew = fresh.length ? dayKey(fresh[fresh.length - 1].root.timestamp) : null;
       if (firstDay && firstDay.dataset.day === lastNew) firstDay.remove();
       feed.prepend(nodes);
-      items = [...older, ...items];
+      items = [...fresh, ...items];
       setChannels();
       pinImages(feed);
       if (hasOlder) {

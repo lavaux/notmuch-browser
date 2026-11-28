@@ -11,6 +11,7 @@ import { scoped, slackChannel } from "./scope.js";
 import { textBody, inlineImages, attachments } from "./reader.js";
 import { listTitle, viewSwitch } from "./threadlist.js";
 import { toast } from "./toast.js";
+import { icon } from "./icons.js";
 
 // Within this many pixels of the end counts as "at the newest message".
 const BOTTOM_SLACK = 8;
@@ -69,6 +70,9 @@ function messageParts(msg, terms) {
     avatar(msg.headers.from),
     h("span", { class: "stream-from" }, name),
     h("time", { class: "stream-time", title: fullDate(msg.timestamp) }, clock(msg.timestamp)),
+    msg.tags.includes("flagged")
+      ? h("span", { class: "stream-flag" }, icon("flagFilled", 14), h("span", { class: "sr-only" }, "Flagged"))
+      : null,
   );
   let body;
   if (!msg.text_is_empty) body = h("div", { class: "message-body" }, textBody(msg.text, terms));
@@ -83,7 +87,7 @@ function messageParts(msg, terms) {
   ];
 }
 
-export function createStream() {
+export function createStream({ onTagMessage }) {
   const head = h("div", { class: "list-head stream-top" });
   const body = h("div", { class: "stream-body", "aria-label": "Messages", tabindex: "-1" });
   const el = h("section", { class: "stream", "aria-label": "Slack messages" }, head, body);
@@ -145,6 +149,41 @@ export function createStream() {
     }
   }
 
+  // Read and flag for one message. Writes go through the app, which offers Undo and
+  // calls patch() with what changed. The labels name the action, not the colour.
+  function messageActions(msg) {
+    const unread = msg.tags.includes("unread");
+    const flagged = msg.tags.includes("flagged");
+    const button = (key, label, run) =>
+      h("button", { class: "stream-act", type: "button", "data-focus-key": `${msg.id}\n${key}`, onclick: run }, label);
+    return [
+      button("read", unread ? "Mark read" : "Mark unread", () =>
+        unread ? onTagMessage(msg.id, [], ["unread"], "Marked read") : onTagMessage(msg.id, ["unread"], [], "Marked unread"),
+      ),
+      button("flag", flagged ? "Unflag" : "Flag", () =>
+        flagged ? onTagMessage(msg.id, [], ["flagged"], "Unflagged") : onTagMessage(msg.id, ["flagged"], [], "Flagged"),
+      ),
+    ];
+  }
+
+  function fillReplies(container, thread) {
+    clear(container);
+    for (const msg of thread.messages.slice(1)) {
+      append(container, [
+        h(
+          "article",
+          {
+            class: `stream-reply${msg.tags.includes("unread") ? " is-unread" : ""}`,
+            "aria-label": `Reply from ${displayName(msg.headers.from)}`,
+          },
+          messageParts(msg, terms),
+          h("div", { class: "stream-actions" }, messageActions(msg)),
+        ),
+      ]);
+    }
+    pinImages(container);
+  }
+
   function repliesButton(item, container) {
     const count = item.replies;
     const unreadReplies = item.unread_replies;
@@ -192,22 +231,17 @@ export function createStream() {
         }
         button.disabled = false;
       }
-      clear(container);
-      for (const msg of thread.messages.slice(1)) {
-        append(container, [
-          h(
-            "article",
-            { class: `stream-reply${msg.tags.includes("unread") ? " is-unread" : ""}`, "aria-label": `Reply from ${displayName(msg.headers.from)}` },
-            messageParts(msg, terms),
-          ),
-        ]);
-      }
-      pinImages(container);
+      fillReplies(container, thread);
       open.add(item.thread);
       container.hidden = false;
       button.setAttribute("aria-expanded", "true");
       text.textContent = label();
     });
+    // Re-rendered after a write: unfolded replies stay unfolded.
+    if (open.has(item.thread) && replies.has(item.thread)) {
+      fillReplies(container, replies.get(item.thread));
+      container.hidden = false;
+    }
     return button;
   }
 
@@ -235,7 +269,8 @@ export function createStream() {
         "div",
         { class: "stream-actions" },
         item.replies ? repliesButton(item, container) : null,
-        h("a", { class: "stream-open", href: hashFor({ m: "slack", q, t: item.thread }) }, "Open thread"),
+        messageActions(root),
+        h("a", { class: "stream-act stream-open", href: hashFor({ m: "slack", q, t: item.thread }) }, "Open thread"),
       ),
       container,
     );
@@ -400,11 +435,53 @@ export function createStream() {
     }
   }
 
+  // Apply a write the app made ({add, remove}: tag -> message ids), +1 to apply and -1 to
+  // undo, and re-render the messages it touched, keeping focus on the same control.
+  function patch(changed, direction) {
+    const owners = new Map(); // message id -> [[item, message object], ...]
+    const own = (item, msg) => {
+      if (!owners.has(msg.id)) owners.set(msg.id, []);
+      owners.get(msg.id).push([item, msg]);
+    };
+    for (const item of items) {
+      own(item, item.root);
+      const thread = replies.get(item.thread);
+      if (thread) for (const msg of thread.messages) own(item, msg);
+    }
+    const touched = new Set();
+    const edit = (kind, sign) => {
+      for (const [tag, ids] of Object.entries(changed[kind] || {})) {
+        for (const id of ids) {
+          for (const [item, msg] of owners.get(id) || []) {
+            const adding = (kind === "add") === (sign > 0);
+            const has = msg.tags.includes(tag);
+            if (adding && !has) msg.tags.push(tag);
+            if (!adding && has) msg.tags = msg.tags.filter((t) => t !== tag);
+            touched.add(item);
+          }
+        }
+      }
+    };
+    edit("add", direction);
+    edit("remove", direction);
+    if (!feed) return;
+    for (const item of touched) {
+      const thread = replies.get(item.thread);
+      if (thread) item.unread_replies = thread.messages.slice(1).filter((m) => m.tags.includes("unread")).length;
+      const old = feed.querySelector(`.stream-item[data-thread="${CSS.escape(item.thread)}"]`);
+      if (!old) continue;
+      const focusKey = old.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
+      const next = itemEl(item, old.classList.contains("is-continued"));
+      old.replaceWith(next);
+      if (focusKey) next.querySelector(`[data-focus-key="${CSS.escape(focusKey)}"]`)?.focus();
+    }
+  }
+
   function stop() {
     if (abort) abort.abort();
     abort = null;
   }
 
   render();
-  return { el, load, abort: stop };
+  return { el, load, patch, abort: stop };
 }

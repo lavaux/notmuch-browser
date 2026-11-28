@@ -32,12 +32,13 @@ export function start(root) {
   const list = createThreadList({ onLoadMore: loadMore, onRetry: () => runSearch() });
   const reader = createReader({
     onFlag: toggleFlag,
+    onRead: toggleRead,
     onAddTag: (tag) => editTags([tag], [], `Added tag ${tag}`),
     onRemoveTag: (tag) => editTags([], [tag], `Removed tag ${tag}`),
     onBack: () => go({ q, t: null }),
     onSearch: (query) => go({ q: query, t: null }),
   });
-  const stream = createStream();
+  const stream = createStream({ onTagMessage: tagMessage });
   const scrim = h("div", { class: "scrim", onclick: () => shell.classList.remove("rail-open") });
   const shell = h(
     "div",
@@ -160,7 +161,13 @@ export function start(root) {
     return new Set(reader.tagsOf());
   }
 
-  // Apply the message ids a write reported, in the given direction (+1 apply, -1 undo).
+  // Apply the message ids a write reported, in the given direction (+1 apply, -1 undo), to
+  // every view that shows those messages.
+  function applyChanged(changed, direction) {
+    applyLocal(changed, direction);
+    stream.patch(changed, direction);
+  }
+
   function applyLocal(changed, direction) {
     if (!thread) return;
     const byId = new Map(thread.messages.map((m) => [m.id, m]));
@@ -201,36 +208,75 @@ export function start(root) {
     );
   }
 
-  async function editTags(add, remove, label) {
-    if (!thread) return;
-    const id = thread.thread;
+  // Every write goes through here: it applies what the server reports as changed, offers
+  // Undo on a toast, and keeps the change on a short stack that `z` walks back.
+  const undoStack = [];
+  const UNDO_DEPTH = 20;
+
+  async function write(request, label, retry) {
     try {
-      const { changed } = await api.tagThread(id, add, remove);
+      const { changed } = await request();
       const touched = Object.values(changed.add).concat(Object.values(changed.remove)).some((ids) => ids.length);
       if (!touched) {
         toast("No change: every message already had that tag state.", { duration: 4000 });
         return;
       }
-      if (!thread || thread.thread !== id) return;
-      applyLocal(changed, +1);
+      applyChanged(changed, +1);
       refreshSidebarSoon();
+      const entry = { changed, label, undone: false };
+      undoStack.push(entry);
+      if (undoStack.length > UNDO_DEPTH) undoStack.shift();
       toast(label, {
-        actions: [{ label: "Undo", icon: "undo", run: () => undo(changed, id) }],
+        actions: [{ label: "Undo", icon: "undo", run: () => undo(entry) }],
       });
     } catch (err) {
-      fail(err, () => editTags(add, remove, label));
+      fail(err, retry);
     }
   }
 
-  async function undo(changed, id) {
+  function editTags(add, remove, label) {
+    if (!thread) return;
+    const id = thread.thread;
+    write(() => api.tagThread(id, add, remove), label, () => editTags(add, remove, label));
+  }
+
+  function tagMessage(id, add, remove, label) {
+    write(() => api.tagMessage(id, add, remove), label, () => tagMessage(id, add, remove, label));
+  }
+
+  async function undo(entry) {
+    if (entry.undone) return;
+    entry.undone = true;
+    const at = undoStack.indexOf(entry);
+    if (at >= 0) undoStack.splice(at, 1);
     try {
-      await api.tagMessages(inverse(changed));
-      if (thread && thread.thread === id) applyLocal(changed, -1);
+      await api.tagMessages(inverse(entry.changed));
+      applyChanged(entry.changed, -1);
       refreshSidebarSoon();
-      toast("Change undone.", { duration: 3000 });
+      toast(`Undone: ${entry.label}.`, { duration: 3000 });
     } catch (err) {
-      fail(err, () => undo(changed, id));
+      entry.undone = false;
+      if (at >= 0) undoStack.splice(at, 0, entry);
+      fail(err, () => undo(entry));
     }
+  }
+
+  function undoLast() {
+    const entry = undoStack[undoStack.length - 1];
+    if (entry) undo(entry);
+    else toast("Nothing to undo.", { duration: 3000 });
+  }
+
+  // Mark read clears the whole thread. Mark unread marks only its last message, so the
+  // thread shows as unread without every reply turning new.
+  function toggleRead() {
+    if (!thread) return;
+    if (threadTagSet().has("unread")) {
+      editTags([], ["unread"], "Marked read");
+      return;
+    }
+    const last = thread.messages[thread.messages.length - 1];
+    if (last) tagMessage(last.id, ["unread"], [], "Marked unread");
   }
 
   function toggleFlag() {
@@ -264,7 +310,11 @@ export function start(root) {
   // cannot serve these: tag:unread there counts Slack and mail together.
   const SAVED_COUNTS = {
     mail: { unread: "tag:unread and not tag:slack", flagged: "tag:flagged and tag:unread and not tag:slack" },
-    slack: { unread: "tag:slack and tag:unread", "slack/dm": "tag:slack/dm and tag:unread" },
+    slack: {
+      unread: "tag:slack and tag:unread",
+      "slack/dm": "tag:slack/dm and tag:unread",
+      flagged: "tag:flagged and tag:unread and tag:slack",
+    },
   };
 
   async function loadSavedCounts() {
@@ -312,7 +362,13 @@ export function start(root) {
         break;
       }
       case "f":
-        toggleFlag();
+        if (layout === "panes") toggleFlag();
+        break;
+      case "u":
+        if (layout === "panes") toggleRead();
+        break;
+      case "z":
+        undoLast();
         break;
       case "t":
         if (thread) {

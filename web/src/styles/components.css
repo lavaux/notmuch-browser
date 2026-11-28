@@ -458,6 +458,12 @@ mark.hit {
   flex: none;
 }
 
+.reader-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
 .reader-tags {
   max-width: 880px;
   margin: 12px 0 8px;
@@ -1076,25 +1082,57 @@ mark.hit {
 
 /* Where a pointer can hover, "Open thread" waits for it, so a channel of one-line
    messages is not a column of links. Keyboard focus shows it too. */
+/* Quiet text actions: read, flag, Open thread. */
+.stream-act {
+  padding: 2px 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.stream-act:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.stream-flag {
+  display: inline-flex;
+  align-self: center;
+  color: var(--flag);
+}
+
+/* Where a pointer can hover, the actions wait for it, so a channel of one-line messages
+   is not a column of links. Keyboard focus shows them too. */
 @media (hover: hover) {
   .stream-item:hover {
     background: var(--hover);
   }
 
-  .stream-open {
+  .stream-act {
     opacity: 0;
   }
 
-  .stream-item:hover .stream-open,
-  .stream-open:focus-visible {
+  .stream-item:hover > .stream-actions .stream-act,
+  .stream-reply:hover > .stream-actions .stream-act,
+  .stream-actions:focus-within .stream-act {
     opacity: 1;
   }
 
   .stream-actions:not(:has(.stream-replies)) {
     position: absolute;
-    top: 8px;
+    top: 6px;
     right: 24px;
     margin: 0;
+  }
+
+  .stream-reply > .stream-actions {
+    right: 0;
   }
 }
 
@@ -1157,17 +1195,6 @@ mark.hit {
   font-size: var(--fs-sm);
 }
 
-.stream-open {
-  color: var(--text-3);
-  font-size: var(--fs-sm);
-  text-decoration: none;
-}
-
-.stream-open:hover {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 
 /* Unfolded replies hang off a 1px rule under the root's text. */
 .stream-thread {

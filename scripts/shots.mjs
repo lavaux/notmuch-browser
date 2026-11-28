@@ -119,7 +119,7 @@ try {
     const during = await tagsOfThread(mixedTid);
     check("unflag removed flagged from every message", Object.values(during).every((t) => !t.includes("flagged")));
     await page.getByRole("button", { name: "Undo" }).click();
-    await page.getByText("Change undone.").waitFor();
+    await page.getByText(/^Undone: /).waitFor();
     const after = await tagsOfThread(mixedTid);
     check("undo restores the exact per-message tags", JSON.stringify(after) === JSON.stringify(before), JSON.stringify({ before, after }));
 
@@ -136,7 +136,7 @@ try {
     await page.getByText("Added tag project-x").waitFor();
     check("a typed tag is added", (await page.locator(".chip-name", { hasText: "project-x" }).count()) === 1);
     await page.getByRole("button", { name: "Undo" }).click();
-    await page.getByText("Change undone.").waitFor();
+    await page.getByText(/^Undone: /).waitFor();
     check("undo removes the added tag", (await page.locator(".chip-name", { hasText: "project-x" }).count()) === 0);
     await page.locator(".tag-input").fill("-bad tag");
     await page.keyboard.press("Enter");
@@ -322,6 +322,70 @@ try {
     check("the stream fits a phone without sideways scroll", width <= 390, `scrollWidth=${width}`);
     await shot(phone.page, `${out}/mobile-light-slack-stream.png`);
     await phone.context.close();
+  }
+
+  // ------------------------------------------------- Slack writes and undo
+  {
+    const rootTid = await threadIdOf("slack-root@test");
+    const postTid = await threadIdOf("slack-post@test");
+    const startRoot = await tagsOfThread(rootTid);
+    const startPost = await tagsOfThread(postTid);
+    const GENERAL = `#m=slack&q=${encodeURIComponent("tag:slack/acme/general")}`;
+    const { context, page } = await open({ width: 1440, height: 900, hash: GENERAL, wait: ".stream-item" });
+    const root = () => page.locator(".stream-item", { hasText: "Notes from the weekly telecon" });
+    const post = () => page.locator(".stream-item", { hasText: "coffee machine" });
+    check("the Slack rail has a Flagged search", (await page.locator(".rail-item", { hasText: /^Flagged/ }).count()) === 1);
+
+    await root().hover();
+    await root().locator(":scope > .stream-actions .stream-act", { hasText: "Mark read" }).click();
+    await page.waitForFunction(() => !document.querySelector(".stream-item")?.classList.contains("is-unread"), null, { timeout: 5000 }).catch(() => {});
+    let tags = await tagsOfThread(rootTid);
+    check("Mark read in the stream clears the message's unread tag", !(await root().getAttribute("class")).includes("is-unread") && !tags["slack-root@test"].includes("unread") && tags["slack-reply@test"].includes("unread"));
+    await page.keyboard.press("z");
+    await page.waitForFunction(() => document.querySelector(".stream-item")?.classList.contains("is-unread"), null, { timeout: 5000 }).catch(() => {});
+    check("z undoes the last change", (await root().getAttribute("class")).includes("is-unread") && JSON.stringify(await tagsOfThread(rootTid)) === JSON.stringify(startRoot));
+
+    await post().hover();
+    await post().locator(".stream-act", { hasText: /^Flag$/ }).click();
+    await post().locator(".stream-flag").waitFor({ timeout: 5000 }).catch(() => {});
+    check("Flag in the stream marks the message, with a label to undo it", (await post().locator(".stream-flag").count()) === 1 && (await post().locator(".stream-act", { hasText: "Unflag" }).count()) === 1 && (await tagsOfThread(postTid))["slack-post@test"].includes("flagged"));
+    await page.locator(".toast-action", { hasText: "Undo" }).click();
+    await page.waitForFunction(() => ![...document.querySelectorAll(".stream-item")].some((el) => el.querySelector(".stream-flag")), null, { timeout: 5000 }).catch(() => {});
+    check("the toast's Undo removes the flag", (await post().locator(".stream-flag").count()) === 0 && JSON.stringify(await tagsOfThread(postTid)) === JSON.stringify(startPost));
+
+    await root().locator(".stream-replies").click();
+    await page.waitForSelector(".stream-reply");
+    const bob = page.locator(".stream-reply", { hasText: "plot looks right" });
+    await bob.hover();
+    await bob.locator(".stream-act", { hasText: "Mark read" }).click();
+    await page.waitForFunction(() => document.querySelector(".stream-new")?.textContent === "1 new", null, { timeout: 5000 }).catch(() => {});
+    check("marking a reply read updates the new count and keeps the replies open", (await root().locator(".stream-new").innerText().catch(() => "")) === "1 new" && (await page.locator(".stream-reply").count()) === 2 && !(await bob.getAttribute("class")).includes("is-unread"));
+    await page.keyboard.press("z");
+    await page.waitForFunction(() => document.querySelector(".stream-new")?.textContent === "2 new", null, { timeout: 5000 }).catch(() => {});
+    check("undo brings the reply back to unread", (await root().locator(".stream-new").innerText().catch(() => "")) === "2 new" && JSON.stringify(await tagsOfThread(rootTid)) === JSON.stringify(startRoot));
+    await context.close();
+
+    // The reader: u marks the thread read, then unread on its last message only; z twice
+    // walks both changes back.
+    const reader = await open({ width: 1440, height: 900, hash: `#m=slack&v=list&q=*&t=${rootTid}`, wait: ".reader .message" });
+    const readButton = reader.page.locator(".reader .button-read");
+    check("the reader offers Mark read on an unread thread", (await readButton.innerText()).includes("Mark read"));
+    await reader.page.keyboard.press("u");
+    await reader.page.waitForFunction(() => document.querySelector(".reader .button-read")?.textContent.includes("Mark unread"), null, { timeout: 5000 }).catch(() => {});
+    tags = await tagsOfThread(rootTid);
+    check("u marks the whole thread read", (await readButton.innerText()).includes("Mark unread") && Object.values(tags).every((t) => !t.includes("unread")));
+    await reader.page.keyboard.press("u");
+    await reader.page.waitForFunction(() => document.querySelector(".reader .button-read")?.textContent.includes("Mark read"), null, { timeout: 5000 }).catch(() => {});
+    tags = await tagsOfThread(rootTid);
+    check("u again marks only the last message unread", tags["slack-late@test"].includes("unread") && !tags["slack-root@test"].includes("unread") && !tags["slack-reply@test"].includes("unread"));
+    await reader.page.keyboard.press("z");
+    await reader.page.waitForFunction(() => document.querySelector(".reader .button-read")?.textContent.includes("Mark unread"), null, { timeout: 5000 }).catch(() => {});
+    await reader.page.keyboard.press("z");
+    await reader.page.waitForFunction(() => document.querySelector(".reader .button-read")?.textContent.includes("Mark read"), null, { timeout: 5000 }).catch(() => {});
+    await reader.page.waitForTimeout(300);
+    check("z twice restores the thread as it was", JSON.stringify(await tagsOfThread(rootTid)) === JSON.stringify(startRoot));
+    await shot(reader.page, `${out}/desktop-light-slack-reader-actions.png`);
+    await reader.context.close();
   }
 
   // ---------------------------------------------------------- screenshots

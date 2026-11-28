@@ -56,6 +56,7 @@ export const api = {
   tagCounts: () => get("/api/tags/counts"),
   thread: (id, signal) => get(`/api/thread/${encodeURIComponent(id)}`, {}, signal),
   tagThread: (id, add, remove) => post(`/api/thread/${encodeURIComponent(id)}/tags`, { add, remove }),
+  tagMessage: (id, add, remove) => post(`/api/message/${encodeURIComponent(id)}/tags`, { add, remove }),
   tagMessages: (changes) => post("/api/messages/tags", { changes }),
 };
 

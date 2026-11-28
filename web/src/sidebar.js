@@ -18,6 +18,7 @@ const SAVED = {
   slack: [
     { label: "Unread", saved: "unread", query: "tag:unread", icon: "mail", tone: { "data-tone": "accent" } },
     { label: "Direct messages", saved: "slack/dm", query: "tag:slack/dm", icon: "chat", tone: { "data-tone": "quiet" } },
+    { label: "Flagged", saved: "flagged", query: "tag:flagged", icon: "flag", tone: { "data-tone": "flag" } },
     { label: "All Slack", query: "*", icon: "stack", tone: { "data-tone": "quiet" } },
   ],
 };

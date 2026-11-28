@@ -160,7 +160,7 @@ function threadTags(thread) {
   return [...all].sort((a, b) => a.localeCompare(b));
 }
 
-export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }) {
+export function createReader({ onFlag, onRead, onAddTag, onRemoveTag, onBack, onSearch }) {
   const el = h("section", { class: "reader", "aria-label": "Thread" });
   const tagInput = h("input", {
     class: "tag-input",
@@ -212,9 +212,13 @@ export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }
     const flagged = tags.includes("flagged");
     flagButton.setAttribute("aria-pressed", String(flagged));
     flagButton.replaceChildren(icon(flagged ? "flagFilled" : "flag", 18), flagged ? "Flagged" : "Flag");
+    // The label names the action, so the state does not hang on colour: an unread thread
+    // offers "Mark read".
+    readButton.replaceChildren(icon("mail", 18), tags.includes("unread") ? "Mark read" : "Mark unread");
   }
 
   const flagButton = h("button", { class: "button button-flag", type: "button", "aria-pressed": "false", onclick: onFlag }, icon("flag", 18), "Flag");
+  const readButton = h("button", { class: "button button-read", type: "button", onclick: onRead }, icon("mail", 18), "Mark read");
 
   function empty() {
     current = null;
@@ -230,7 +234,9 @@ export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }
           ["/", "search"],
           ["j / k", "next, previous thread"],
           ["f", "flag or unflag"],
+          ["u", "mark read or unread"],
           ["t", "add a tag"],
+          ["z", "undo the last change"],
         ].flatMap(([k, v]) => [h("dt", {}, h("kbd", {}, k)), h("dd", {}, v)])),
       ),
     );
@@ -276,7 +282,7 @@ export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }
           { class: "reader-head" },
           h("button", { class: "icon-button back-button", type: "button", "aria-label": "Back to the thread list", onclick: onBack }, icon("chevronLeft", 20)),
           h("h1", { class: "reader-subject" }, marked(thread.subject || "(no subject)", terms)),
-          flagButton,
+          h("div", { class: "reader-actions" }, readButton, flagButton),
         ),
         h("div", { class: "reader-tags" }, strip, tagError),
         h("div", { class: "messages" }, thread.messages.map((m, i) => messageEl(m, expanded.has(i), terms, slack))),

@@ -233,7 +233,7 @@ Mail | Slack, a two-option segmented control between the brand and the search fi
 
 ### Tag rail
 Saved searches (Inbox, Unread, Flagged, All mail) then all tags, 32px items in a three-column grid (18px icon, label, count). Icons carry the item's colour: accent for Inbox and Unread, amber for Flagged, the tag's hue for tags. Active item: blue wash, accent text, weight 600. Unread counts are pills: filled accent with accent ink on Inbox and Unread, the tag's tint on tags.
-In the Slack mode the saved searches are Unread, Direct messages and All Slack, and the tags give way to one rail heading per workspace with its channels below, each a `#` icon in the channel tag's hue, the bare channel name and its unread count. Slack tags never appear in the Mail mode rail.
+In the Slack mode the saved searches are Unread, Direct messages, Flagged and All Slack, and the tags give way to one rail heading per workspace with its channels below, each a `#` icon in the channel tag's hue, the bare channel name and its unread count. Slack tags never appear in the Mail mode rail.
 
 ### Thread list
 - Two-line rows separated by hairlines. Line one: sender (ink, ellipsised), count badge, relative date. Line two: subject, then tag pills, then attachment and flag marks.
@@ -246,7 +246,7 @@ In the Slack mode the saved searches are Unread, Direct messages and All Slack, 
 26px pills filled with the tag's tint and a matching border, the name in the tint's text colour (underlined on hover) and a 24px circular remove button in the same text colour that turns alert red on hover. Tags with no hue (neutral system tags) keep the strong hairline. The add field is a dashed pill, solid with an accent ring on focus.
 
 ### Reader and messages
-Messages are separated by a top hairline, with a toggle row of chevron, a 26px round initials avatar in the sender's hue, sender (600), address, and full date. Body text is 0.906rem at 1.62 line height, max 76ch, pre-wrapped. Quoted text sits in a collapsible block with a 1px strong-hairline left rule. Attachments are 32px outlined chips whose border turns accent on hover.
+The head carries two default buttons at its right: "Mark read" or "Mark unread" (mail icon, the label names the action) and the Flag toggle. Messages are separated by a top hairline, with a toggle row of chevron, a 26px round initials avatar in the sender's hue, sender (600), address, and full date. Body text is 0.906rem at 1.62 line height, max 76ch, pre-wrapped. Quoted text sits in a collapsible block with a 1px strong-hairline left rule. Attachments are 32px outlined chips whose border turns accent on hover.
 
 ### Slack threads
 A thread tagged `slack` reads as a conversation: tighter message rows, no "to" line, and the body, images and attachment chips indented 66px so they align under the sender name (no indent on phones). Inline image parts are shown under the text at the column width, at most 480px high, in a 6px rounded hairline box; their chip stays so the file can be downloaded. They never go through the HTML mail frame.
@@ -260,7 +260,7 @@ The default view of the Slack mode. One pane takes the list and reader columns, 
 - On a view spanning several channels the head line adds `#channel` in the channel tag's hue.
 - Unread: the Unread Wash and an 8px accent dot in the left gutter. Viewing writes nothing.
 - Replies: a 32px quiet text button in the accent colour, with up to three 20px reply avatars, "N replies", "M new" (600) when some are unread and "Last reply" (tertiary, hidden on phones). Clicking unfolds the replies below the message, behind a 1px strong-hairline rule, with the same message anatomy; the button reads "Hide N replies" and takes the blue wash while open.
-- "Open thread" (label size, tertiary, accent on hover) opens the thread in the reader. On devices that can hover it shows when the message is hovered or the link focused.
+- Actions: "Mark read" or "Mark unread", "Flag" or "Unflag" and "Open thread", quiet text buttons (label size, tertiary, accent and underline on hover). The labels name the action, so the state does not hang on colour. Replies carry their own read and flag actions. On devices that can hover they show when their message is hovered or one of them has focus; a message without replies keeps them at its top right. A flagged message shows a 14px filled flag in Flag Amber after its time, with "Flagged" for screen readers. The rail's Slack saved searches gain Flagged.
 - The stream never shows the HTML frame: a message with only HTML says so and points to Open thread.
 - Order caveat: notmuch orders threads by their oldest matching message. A query that matches only a reply (Unread, for instance) places that thread on a page by the reply's time, and the page then shows it at its root's time.
 
@@ -268,7 +268,7 @@ The default view of the Slack mode. One pane takes the list and reader columns, 
 A sandboxed iframe (popups only, no scripts) on a fixed white ground in both themes. Because it cannot run scripts it cannot size itself to its content, so its height is deliberately fixed and viewport-relative: 60vh, with a Taller control that switches it to 88vh. Do not attempt to auto-size it.
 
 ### Toast
-Bottom-left, 8px radius, the one inverted surface, with the shared floating shadow and a 180ms rise. Variants: busy (warn fill and border) and error (danger fill and border). The action is a bold link-coloured text button, usually Undo.
+Bottom-left, 8px radius, the one inverted surface, with the shared floating shadow and a 180ms rise. Variants: busy (warn fill and border) and error (danger fill and border). The action is a bold link-coloured text button, usually Undo. The toast after an undo names what was undone ("Undone: Marked read."). The last 20 writes stay undoable with `z` after their toast is gone.
 
 ## Do's and Don'ts
 

@@ -127,3 +127,40 @@ async def test_thread_view_flattens_in_order_with_depth(nm, corpus):
     assert view["subject"] == "Long thread"
     assert [m["id"] for m in view["messages"]] == [f"long{i}@test" for i in range(12)]
     assert [m["depth"] for m in view["messages"]] == list(range(12))
+
+
+def _bounce():
+    """A delivery report carrying the returned message as a message/rfc822 part."""
+    from email.message import EmailMessage
+
+    returned = EmailMessage()
+    returned["From"] = "Me <me@example.org>"
+    returned["To"] = "Gone <gone@example.org>"
+    returned["Subject"] = "Draft results"
+    returned["Message-ID"] = "<returned@test>"
+    returned.set_content("The draft results are attached.\n")
+    returned.add_attachment(b"1,2,3\n", maintype="text", subtype="csv", filename="results.csv")
+
+    bounce = EmailMessage()
+    bounce["From"] = "Mail Delivery System <mailer-daemon@example.org>"
+    bounce["To"] = "Me <me@example.org>"
+    bounce["Subject"] = "Undelivered Mail Returned to Sender"
+    bounce["Message-ID"] = "<bounce@test>"
+    bounce["Date"] = "Thu, 01 Jan 2026 12:00:00 +0000"
+    bounce.set_content("Your message could not be delivered.\n")
+    bounce.add_attachment(returned)
+    return bounce
+
+
+async def test_message_with_an_embedded_message_renders(nm, corpus):
+    # notmuch puts the returned message of a bounce or a forward in the part's content as
+    # {headers, body}, which has no part id. It used to break the whole thread with a 500.
+    (corpus.mail / "cur" / "bounce.test:2,").write_bytes(_bounce().as_bytes())
+    corpus.cli("new")
+    view = thread_view("t", await nm.show_thread(corpus.thread_of("bounce@test")))
+    [msg] = view["messages"]
+    assert msg["text"].startswith("Your message could not be delivered.")
+    assert "The draft results are attached." in msg["text"]
+    names = [a["filename"] for a in msg["attachments"]]
+    assert "results.csv" in names
+    assert all(isinstance(a["part"], int) for a in msg["attachments"])

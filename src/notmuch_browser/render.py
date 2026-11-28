@@ -86,6 +86,11 @@ def wrap_document(fragment: str) -> str:
 
 def iter_parts(parts: list[dict]) -> Iterator[dict]:
     for part in parts:
+        if "id" not in part:
+            # The message inside a message/rfc822 part (a bounce, a forward as attachment):
+            # notmuch gives it as {headers, body}, not as a part. Walk into its parts.
+            yield from iter_parts(part.get("body") or [])
+            continue
         yield part
         if isinstance(part.get("content"), list):
             yield from iter_parts(part["content"])

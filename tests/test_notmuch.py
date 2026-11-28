@@ -1,3 +1,4 @@
+import asyncio
 import os
 import subprocess
 import time
@@ -193,3 +194,17 @@ async def test_show_thread_with_raw_8bit_body(nm, raw8bit):
     parts = msg["body"][0]["content"]
     plain = next(p for p in parts if p["content-type"] == "text/plain")
     assert "Café “cité”" in plain["content"]
+
+
+async def test_a_write_does_not_wait_behind_reads(nm, corpus):
+    # Writes have their own slot: with every read slot held, a tag edit still runs.
+    for _ in range(nm.max_processes):
+        await nm._sem.acquire()
+    try:
+        await asyncio.wait_for(
+            nm.tag_batch([{"id": "plain1@test", "add": ["lane"], "remove": []}]), timeout=10
+        )
+    finally:
+        for _ in range(nm.max_processes):
+            nm._sem.release()
+    assert "lane" in corpus.tags_of("plain1@test")

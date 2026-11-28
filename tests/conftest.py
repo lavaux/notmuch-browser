@@ -193,3 +193,62 @@ def raw8bit(corpus: Corpus) -> str:
     (corpus.mail / "cur" / "1800000000.raw8bit.test:2,S").write_bytes(RAW_8BIT)
     corpus.cli("new")
     return corpus.thread_of("raw8bit@test")
+
+
+# Slack messages shaped like slack2notmuch's output (a Slack thread with an inline image
+# and a reply, and a DM). Hand-written so this repo does not depend on the exporter's.
+# Kept out of `build_messages()` so the corpus counts stay fixed: `add_slack` puts them
+# in their own Maildir folder and tags them the way slack2notmuch does.
+SLACK_THREADS = 2
+SLACK_MESSAGES = 3
+
+
+def _slack(msg_id: str, channel: str, subject: str, n: int, sender: str, reply_to=None):
+    msg = EmailMessage()
+    msg["From"] = f"{sender.title()} <{sender}@acme.slack.invalid>"
+    msg["To"] = f'"#{channel}" <{channel}@acme.slack.invalid>'
+    msg["Subject"] = subject
+    msg["Message-ID"] = f"<{msg_id}>"
+    msg["Date"] = format_datetime(datetime(2026, 2, 1, tzinfo=timezone.utc) + timedelta(minutes=n))
+    msg["X-Slack-Workspace"] = "T0ACME"
+    msg["X-Slack-Channel"] = channel.upper()
+    if reply_to:
+        msg["In-Reply-To"] = f"<{reply_to}>"
+        msg["References"] = f"<{reply_to}>"
+    return msg
+
+
+def build_slack_messages() -> list[tuple[str, EmailMessage, list[str]]]:
+    """Return (channel folder, message, extra tags) triples."""
+    root = _slack("slack-root@test", "general", "[#general] Weekly telecon notes", 1, "alice")
+    root.set_content("Notes from the weekly telecon, plot attached.\n")
+    root.add_attachment(
+        PNG, maintype="image", subtype="png", filename="plot.png", disposition="inline", cid="<plot@test>"
+    )
+    reply = _slack(
+        "slack-reply@test", "general", "Re: [#general] Weekly telecon notes", 2, "bob", "slack-root@test"
+    )
+    reply.set_content("Thanks, the plot looks right.\n")
+    dm = _slack("slack-dm@test", "d0dm", "[#d0dm] Lunch tomorrow", 3, "carol")
+    dm.set_content("Lunch tomorrow at noon?\n")
+    return [("general", root, []), ("general", reply, []), ("d0dm", dm, ["slack/dm"])]
+
+
+def add_slack(mail: Path, cli) -> None:
+    """Deliver the Slack messages under mail/Slack/acme/<channel>/ and tag them."""
+    for n, (channel, msg, _extra) in enumerate(build_slack_messages()):
+        folder = mail / "Slack" / "acme" / channel
+        for sub in ("cur", "new", "tmp"):
+            (folder / sub).mkdir(parents=True, exist_ok=True)
+        (folder / "new" / f"slack-{n}").write_bytes(msg.as_bytes())
+    cli("new")
+    for channel, msg, extra in build_slack_messages():
+        tags = ["slack", "slack/acme", f"slack/acme/{channel}", *extra]
+        cli("tag", *[f"+{t}" for t in tags], "-inbox", "--", f'id:"{msg["Message-ID"].strip("<>")}"')
+
+
+@pytest.fixture
+def slack(corpus: Corpus) -> Corpus:
+    """The corpus plus the Slack messages."""
+    add_slack(corpus.mail, corpus.cli)
+    return corpus

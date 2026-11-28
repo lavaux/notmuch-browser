@@ -7,8 +7,10 @@ import { createTopbar } from "./topbar.js";
 import { createThreadList } from "./threadlist.js";
 import { createReader } from "./reader.js";
 import { queryTerms } from "./format.js";
+import { scoped } from "./scope.js";
 
 export function start(root) {
+  let m = "mail";
   let q = router.DEFAULT_QUERY;
   let selected = null;
   let thread = null;
@@ -20,6 +22,9 @@ export function start(root) {
   const sidebar = createSidebar({ onSearch: (query) => go({ q: query, t: null }) });
   const topbar = createTopbar({
     onSearch: (query) => go({ q: query, t: null }),
+    onMode: (mode) => {
+      if (mode !== m) go({ m: mode, q: router.defaultQuery(mode), t: null });
+    },
     onMenu: () => shell.classList.toggle("rail-open"),
   });
   const list = createThreadList({ onLoadMore: loadMore, onRetry: () => runSearch() });
@@ -42,9 +47,18 @@ export function start(root) {
     apply(router.read());
   }
 
-  function apply({ q: nextQ, t: nextT }) {
+  function apply({ m: nextM, q: nextQ, t: nextT }) {
     shell.classList.remove("rail-open");
-    if (nextQ !== q) {
+    const modeChanged = nextM !== m;
+    if (modeChanged) {
+      m = nextM;
+      shell.dataset.mode = m;
+      topbar.setMode(m);
+      sidebar.setMode(m);
+      loadSavedCounts();
+    }
+    // A mode switch re-runs the search even when the query text is the same (`*` in both).
+    if (nextQ !== q || modeChanged) {
       q = nextQ;
       reader.setTerms(queryTerms(q));
       topbar.setQuery(q);
@@ -65,9 +79,9 @@ export function start(root) {
     searchAbort = new AbortController();
     const signal = searchAbort.signal;
     offset = 0;
-    list.set({ query: q, threads: [], hasMore: false, status: "loading", error: null, selected });
+    list.set({ query: q, mode: m, threads: [], hasMore: false, status: "loading", error: null, selected });
     try {
-      const data = await api.search(q, 0, signal);
+      const data = await api.search(scoped(q, m), 0, signal);
       offset = data.threads.length;
       list.set({ threads: data.threads, hasMore: data.has_more, status: "idle", loadingMore: false });
       if (selected) list.select(selected);
@@ -80,7 +94,7 @@ export function start(root) {
   async function loadMore() {
     list.set({ loadingMore: true });
     try {
-      const data = await api.search(q, offset);
+      const data = await api.search(scoped(q, m), offset);
       offset += data.threads.length;
       list.set({ threads: [...list.threads, ...data.threads], hasMore: data.has_more, loadingMore: false });
       if (selected) list.select(selected);
@@ -220,11 +234,31 @@ export function start(root) {
     }
   }
 
+  // Unread counts of the saved searches, scoped to the mode. The cached per-tag counts
+  // cannot serve these: tag:unread there counts Slack and mail together.
+  const SAVED_COUNTS = {
+    mail: { unread: "tag:unread and not tag:slack", flagged: "tag:flagged and tag:unread and not tag:slack" },
+    slack: { unread: "tag:slack and tag:unread", "slack/dm": "tag:slack/dm and tag:unread" },
+  };
+
+  async function loadSavedCounts() {
+    const mode = m;
+    const entries = Object.entries(SAVED_COUNTS[mode]);
+    try {
+      const results = await Promise.all(entries.map(([, query]) => api.count(query, "threads")));
+      if (mode !== m) return;
+      sidebar.setSavedCounts(Object.fromEntries(entries.map(([key], i) => [key, results[i].count])));
+    } catch (_err) {
+      if (mode === m) sidebar.setSavedCounts({});
+    }
+  }
+
   function refreshSidebarSoon() {
     clearTimeout(countsTimer);
     countsTimer = setTimeout(() => {
       loadTags();
       loadCounts();
+      loadSavedCounts();
     }, 1500);
   }
 
@@ -267,6 +301,7 @@ export function start(root) {
   const initial = router.read();
   router.write(initial, { replace: true });
   q = null; // force the first apply to run a search
+  m = null; // and to set the mode everywhere
   apply(initial);
   loadTags();
   loadCounts();

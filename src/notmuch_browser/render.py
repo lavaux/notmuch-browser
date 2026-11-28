@@ -143,6 +143,7 @@ def collect_attachments(message: dict, html: str) -> list[dict]:
                 "part": part["id"],
                 "filename": part.get("filename") or f"part-{part['id']}",
                 "content_type": part.get("content-type", "application/octet-stream"),
+                "disposition": part.get("content-disposition", ""),
                 "size": part.get("content-length"),
             }
         )

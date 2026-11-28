@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tests.conftest import build_messages  # noqa: E402
+from tests.conftest import add_slack, build_messages  # noqa: E402
 
 
 def main() -> None:
@@ -43,6 +43,11 @@ def main() -> None:
         subprocess.run(
             ["notmuch", "tag", *[f"+{t}" for t in tags], "--", f'id:"{mid}"'], env=env, check=True
         )
+    # Slack messages in their own folder, tagged as slack2notmuch tags them.
+    add_slack(
+        mail,
+        lambda *args: subprocess.run(["notmuch", *args], env=env, check=True, capture_output=True),
+    )
     print(config)
 
 

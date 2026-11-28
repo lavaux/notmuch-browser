@@ -179,6 +179,60 @@ try {
     await context.close();
   }
 
+  // ----------------------------------------------------------- Slack mode
+  {
+    const { context, page } = await open({ width: 1440, height: 900, hash: "#q=*" });
+    check("Mail mode All mail shows no Slack thread", (await page.locator(".thread", { hasText: /Weekly telecon|Lunch tomorrow/ }).count()) === 0);
+    check("Mail mode hides the Slack tags in the rail", (await page.locator(".rail-item", { hasText: /^slack/ }).count()) === 0);
+    await page.getByRole("button", { name: "Slack", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector(".list-title")?.textContent === "All Slack" && document.querySelectorAll(".thread").length > 0, null, { timeout: 5000 }).catch(() => {});
+    const slackRows = await page.locator(".thread").count();
+    check("All mail to Slack shows only the Slack threads", slackRows === 2 && (await page.locator(".thread", { hasText: "Weekly telecon" }).count()) === 1, `rows=${slackRows}`);
+    check("a Slack row shows its channel as one #pill", (await page.locator(".thread .tag-pill", { hasText: "#general" }).count()) === 1 && (await page.locator(".thread .tag-pill", { hasText: /^slack/ }).count()) === 0);
+    check("the URL carries the Slack mode", page.url().includes("m=slack"));
+    check("the search field speaks of Slack", ((await page.locator("#search").getAttribute("placeholder")) || "").startsWith("Search Slack"));
+    check("the Slack switch is pressed", (await page.getByRole("button", { name: "Slack", exact: true }).getAttribute("aria-pressed")) === "true");
+    check("channels are grouped under their workspace", (await page.locator(".rail-heading", { hasText: /^acme$/ }).count()) === 1 && (await page.locator(".rail-item", { hasText: /^general/ }).count()) === 1 && (await page.locator(".rail-item", { hasText: /^d0dm/ }).count()) === 1);
+    await page.locator(".rail-item", { hasText: /^general/ }).locator(".rail-count").waitFor({ timeout: 10000 }).catch(() => {});
+    check("a channel shows its unread thread count", (await page.locator(".rail-item", { hasText: /^general/ }).locator(".rail-count").innerText().catch(() => "")) === "1");
+    await page.locator(".rail-item", { hasText: /^Unread/ }).locator(".rail-count").waitFor({ timeout: 10000 }).catch(() => {});
+    check("Slack Unread counts Slack threads only", (await page.locator(".rail-item", { hasText: /^Unread/ }).locator(".rail-count").innerText().catch(() => "")) === "2");
+    check("a channel link keeps the mode", ((await page.locator(".rail-item", { hasText: /^general/ }).getAttribute("href")) || "").includes("m=slack"));
+    await page.locator(".thread", { hasText: "Weekly telecon" }).click();
+    await page.waitForSelector(".reader[data-source=slack] .inline-image");
+    const width = await page.locator(".inline-image").first().evaluate((img) => new Promise((r) => (img.complete ? r(img.naturalWidth) : img.addEventListener("load", () => r(img.naturalWidth)))));
+    check("a Slack image shows inline in the reader", width > 0, `naturalWidth=${width}`);
+    check("a Slack image is not put in the HTML frame", (await page.locator("iframe.mail-frame").count()) === 0);
+    await shot(page, `${out}/desktop-light-slack.png`);
+    await page.reload();
+    await page.waitForSelector(".thread");
+    check("the Slack mode survives a reload", (await page.locator(".list-title").innerText()) === "All Slack");
+    await page.getByRole("button", { name: "Mail", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector(".list-title")?.textContent === "All mail" || document.querySelector(".list-query")?.textContent === "tag:inbox", null, { timeout: 5000 }).catch(() => {});
+    await page.goto(`${BASE}/#q=*`);
+    await page.waitForFunction(() => document.querySelector(".list-title")?.textContent === "All mail" && document.querySelectorAll(".thread").length > 0, null, { timeout: 5000 }).catch(() => {});
+    check("back in Mail, All mail has its 9 threads", (await page.locator(".thread").count()) === 9);
+    await context.close();
+  }
+  {
+    const { context, page } = await open({ width: 1440, height: 900, scheme: "dark", hash: "#m=slack&q=*" });
+    await page.locator(".thread", { hasText: "Weekly telecon" }).click();
+    await page.waitForSelector(".inline-image");
+    await shot(page, `${out}/desktop-dark-slack.png`);
+    await context.close();
+    const phone = await open({ width: 390, height: 844, hash: "#m=slack&q=*" });
+    check("the mode switch fits on a phone", await phone.page.locator(".mode-switch").isVisible());
+    const slackFit = await phone.page.locator("#search").evaluate((input) => {
+      const style = getComputedStyle(input);
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return ctx.measureText(input.placeholder).width <= input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    });
+    check("the phone placeholder fits in Slack mode", slackFit);
+    await shot(phone.page, `${out}/mobile-light-slack-list.png`);
+    await phone.context.close();
+  }
+
   // ---------------------------------------------------------- screenshots
   const mixedTid = await threadIdOf("mixed0@test");
   const attachTid = await threadIdOf("attach@test");
@@ -198,7 +252,16 @@ try {
     await context.close();
 
     ({ context, page } = await open({ width: 390, height: 844, scheme, hash: "#q=*" }));
-    check(`phone search placeholder fits (${scheme})`, (await page.locator("#search").getAttribute("placeholder")) === "Search mail");
+    // Measure the placeholder against the field: comparing the string alone let a clipped
+    // placeholder pass once the mode switch took part of the bar.
+    const fit = await page.locator("#search").evaluate((input) => {
+      const style = getComputedStyle(input);
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return { text: input.placeholder, need: ctx.measureText(input.placeholder).width, room };
+    });
+    check(`phone search placeholder fits (${scheme})`, fit.text === "Search" && fit.need <= fit.room, JSON.stringify(fit));
     await shot(page, `${out}/mobile-${scheme}-list.png`);
     await page.goto(`${BASE}/#q=*&t=${attachTid}`);
     await page.waitForSelector(".attachment");

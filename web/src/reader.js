@@ -3,6 +3,12 @@ import { initials, hueOf, personKey, tagTone } from "./hue.js";
 import { icon } from "./icons.js";
 import { htmlUrl, partUrl } from "./api.js";
 import { displayName, fileSize, firstLine, fullDate, linkSegments, textBlocks, TAG_RE, tagQuery } from "./format.js";
+import { hashFor } from "./router.js";
+import { isSlackThread } from "./scope.js";
+
+// Raster types a browser shows as an image. SVG is excluded: the server serves it as opaque
+// bytes because it can carry script.
+const INLINE_IMAGE = /^image\/(png|jpe?g|gif|webp|avif|bmp)$/i;
 
 function textNodes(text, terms) {
   return linkSegments(text).map((seg) =>
@@ -104,7 +110,19 @@ function attachments(msg) {
   );
 }
 
-function messageEl(msg, expanded, terms) {
+// Slack messages carry their images as inline parts (slack2notmuch); show them under the
+// text, at the column width. The chips below still offer each file for download.
+function inlineImages(msg) {
+  const images = msg.attachments.filter((a) => a.disposition === "inline" && INLINE_IMAGE.test(a.content_type || ""));
+  if (!images.length) return null;
+  return h(
+    "div",
+    { class: "inline-images" },
+    images.map((a) => h("img", { class: "inline-image", src: partUrl(msg.id, a.part), alt: a.filename, loading: "lazy" })),
+  );
+}
+
+function messageEl(msg, expanded, terms, slack) {
   const el = h("article", { class: "message", "aria-label": `Message from ${displayName(msg.headers.from)}` });
   let open = expanded;
   function render() {
@@ -128,6 +146,7 @@ function messageEl(msg, expanded, terms) {
     append(el, [
       to.length ? h("p", { class: "message-to" }, to.join(" · ")) : null,
       messageBody(msg, terms),
+      slack ? inlineImages(msg) : null,
       attachments(msg),
     ]);
   }
@@ -184,7 +203,7 @@ export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }
         h(
           "span",
           { class: "chip", ...tagTone(t) },
-          h("a", { class: "chip-name", href: `#q=${encodeURIComponent(tagQuery(t))}`, onclick: (e) => { e.preventDefault(); onSearch(tagQuery(t)); } }, t),
+          h("a", { class: "chip-name", href: hashFor({ q: tagQuery(t) }), onclick: (e) => { e.preventDefault(); onSearch(tagQuery(t)); } }, t),
           h("button", { class: "chip-remove", type: "button", "aria-label": `Remove tag ${t}`, onclick: () => onRemoveTag(t) }, icon("close", 14)),
         ),
       ),
@@ -199,6 +218,7 @@ export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }
 
   function empty() {
     current = null;
+    delete el.dataset.source;
     clear(el);
     el.append(
       h(
@@ -222,6 +242,7 @@ export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }
     empty,
     loading() {
       current = null;
+      delete el.dataset.source;
       clear(el);
       el.setAttribute("aria-busy", "true");
       el.append(h("p", { class: "state-note" }, "Opening thread…"));
@@ -244,6 +265,9 @@ export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }
       current = thread;
       el.removeAttribute("aria-busy");
       clear(el);
+      const slack = isSlackThread(threadTags(thread));
+      if (slack) el.dataset.source = "slack";
+      else delete el.dataset.source;
       const unreadIdx = thread.messages.map((m, i) => (m.tags.includes("unread") ? i : -1)).filter((i) => i >= 0);
       const expanded = new Set(unreadIdx.length ? unreadIdx : [thread.messages.length - 1]);
       el.append(
@@ -255,7 +279,7 @@ export function createReader({ onFlag, onAddTag, onRemoveTag, onBack, onSearch }
           flagButton,
         ),
         h("div", { class: "reader-tags" }, strip, tagError),
-        h("div", { class: "messages" }, thread.messages.map((m, i) => messageEl(m, expanded.has(i), terms))),
+        h("div", { class: "messages" }, thread.messages.map((m, i) => messageEl(m, expanded.has(i), terms, slack))),
       );
       renderTags();
       el.scrollTop = 0;

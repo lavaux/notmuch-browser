@@ -7,9 +7,9 @@
 
 .topbar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: "brand search theme";
+  grid-template-areas: "brand mode search theme";
   align-items: center;
   gap: 8px 16px;
   padding: 0 16px;
@@ -41,6 +41,39 @@
   background: var(--accent);
   border-radius: 7px;
   color: var(--accent-ink);
+}
+
+/* Mail | Slack: a two-option segmented control, styled as the pressed toggle button. */
+.mode-switch {
+  grid-area: mode;
+  display: inline-flex;
+  height: 32px;
+  padding: 2px;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.mode-option {
+  padding: 0 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-2);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.mode-option:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.mode-option[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .search {
@@ -134,8 +167,8 @@
   }
 
   .topbar {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "menu brand search theme";
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "menu brand mode search theme";
   }
 
   .brand {
@@ -174,6 +207,10 @@
 
 /* Phones: one pane at a time. */
 @media (max-width: 719px) {
+  .mode-option {
+    padding: 0 10px;
+  }
+
   .topbar {
     gap: 4px 8px;
     padding: 0 8px;
@@ -184,8 +221,8 @@
   }
 
   .topbar {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "menu search theme";
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "menu mode search theme";
   }
 
   .shell {

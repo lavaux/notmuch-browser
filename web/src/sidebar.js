@@ -2,19 +2,33 @@ import { h, clear } from "./dom.js";
 import { icon } from "./icons.js";
 import { tagQuery } from "./format.js";
 import { tagTone } from "./hue.js";
+import { hashFor } from "./router.js";
+import { isSlackTag, slackChannel } from "./scope.js";
 
-const SAVED = [
-  { label: "Inbox", tag: "inbox", query: "tag:inbox", icon: "inbox", tone: { "data-tone": "accent" } },
-  { label: "Unread", tag: "unread", query: "tag:unread", icon: "mail", tone: { "data-tone": "accent" } },
-  { label: "Flagged", tag: "flagged", query: "tag:flagged", icon: "flag", tone: { "data-tone": "flag" } },
-  { label: "All mail", tag: null, query: "*", icon: "stack", tone: { "data-tone": "quiet" } },
-];
+// `count` names the key of the mode-scoped saved counts (setSavedCounts) or, for Inbox,
+// the per-tag counts (setCounts), which need no scoping because Slack messages never
+// carry tag:inbox.
+const SAVED = {
+  mail: [
+    { label: "Inbox", tag: "inbox", query: "tag:inbox", icon: "inbox", tone: { "data-tone": "accent" } },
+    { label: "Unread", saved: "unread", query: "tag:unread", icon: "mail", tone: { "data-tone": "accent" } },
+    { label: "Flagged", saved: "flagged", query: "tag:flagged", icon: "flag", tone: { "data-tone": "flag" } },
+    { label: "All mail", query: "*", icon: "stack", tone: { "data-tone": "quiet" } },
+  ],
+  slack: [
+    { label: "Unread", saved: "unread", query: "tag:unread", icon: "mail", tone: { "data-tone": "accent" } },
+    { label: "Direct messages", saved: "slack/dm", query: "tag:slack/dm", icon: "chat", tone: { "data-tone": "quiet" } },
+    { label: "All Slack", query: "*", icon: "stack", tone: { "data-tone": "quiet" } },
+  ],
+};
 
 export function createSidebar({ onSearch }) {
   const el = h("nav", { class: "rail", "aria-label": "Saved searches and tags" });
   let tags = [];
   let counts = null;
+  let savedCounts = {};
   let query = "";
+  let mode = "mail";
   let tagsError = null;
 
   function item({ label, query: q, icon: name, count, tone }) {
@@ -23,7 +37,7 @@ export function createSidebar({ onSearch }) {
       "a",
       {
         class: `rail-item${active ? " is-active" : ""}`,
-        href: `#q=${encodeURIComponent(q)}`,
+        href: hashFor({ q }),
         "aria-current": active ? "page" : null,
         ...tone,
         onclick: (event) => {
@@ -37,27 +51,65 @@ export function createSidebar({ onSearch }) {
     );
   }
 
+  const unread = (tag) => (counts && tag ? counts[tag] : null);
+
+  function savedList() {
+    return h(
+      "ul",
+      { class: "rail-list" },
+      SAVED[mode].map((s) => h("li", {}, item({ ...s, count: s.saved ? savedCounts[s.saved] : unread(s.tag) }))),
+    );
+  }
+
+  function mailTags() {
+    const saved = new Set(["inbox", "unread", "flagged"]);
+    const rest = tags.filter((t) => !saved.has(t) && !isSlackTag(t)).sort((a, b) => a.localeCompare(b));
+    return [
+      h("h2", { class: "rail-heading" }, "Tags"),
+      h(
+        "ul",
+        { class: "rail-list" },
+        rest.map((t) => h("li", {}, item({ label: t, query: tagQuery(t), icon: "tag", count: unread(t), tone: tagTone(t) }))),
+      ),
+    ];
+  }
+
+  // One heading per workspace, its channels below, from slack/<ws>/<channel> tags.
+  function slackChannels() {
+    const byWs = new Map();
+    for (const t of tags) {
+      const ch = slackChannel(t);
+      if (!ch) continue;
+      if (!byWs.has(ch.ws)) byWs.set(ch.ws, []);
+      byWs.get(ch.ws).push({ tag: t, ...ch });
+    }
+    if (!byWs.size) {
+      return [h("p", { class: "rail-note" }, "No Slack messages yet. Import an export with slack2notmuch.")];
+    }
+    return [...byWs.keys()].sort((a, b) => a.localeCompare(b)).flatMap((ws) => [
+      h("h2", { class: "rail-heading" }, ws),
+      h(
+        "ul",
+        { class: "rail-list" },
+        byWs
+          .get(ws)
+          .sort((a, b) => a.channel.localeCompare(b.channel))
+          .map((c) =>
+            h("li", {}, item({ label: c.channel, query: tagQuery(c.tag), icon: "hash", count: unread(c.tag), tone: tagTone(c.tag) })),
+          ),
+      ),
+    ]);
+  }
+
   function render() {
     clear(el);
-    const unread = (tag) => (counts && tag ? counts[tag] : null);
-    el.append(
-      h("ul", { class: "rail-list" }, SAVED.map((s) => h("li", {}, item({ ...s, count: unread(s.tag) })))),
-      h("h2", { class: "rail-heading" }, "Tags"),
-    );
-    const saved = new Set(SAVED.map((s) => s.tag));
-    const rest = tags.filter((t) => !saved.has(t)).sort((a, b) => a.localeCompare(b));
+    el.append(savedList());
     if (tagsError) {
       el.append(h("p", { class: "rail-note" }, tagsError));
     } else if (!tags.length) {
       el.append(h("p", { class: "rail-note" }, "Loading tags…"));
     } else {
-      el.append(
-        h(
-          "ul",
-          { class: "rail-list" },
-          rest.map((t) => h("li", {}, item({ label: t, query: tagQuery(t), icon: "tag", count: unread(t), tone: tagTone(t) }))),
-        ),
-      );
+      el.append(...(mode === "slack" ? slackChannels() : mailTags()));
     }
     if (counts == null && tags.length) {
       el.append(h("p", { class: "rail-note rail-note-quiet" }, "Counting unread threads…"));
@@ -71,6 +123,11 @@ export function createSidebar({ onSearch }) {
       query = q;
       render();
     },
+    setMode(m) {
+      mode = m;
+      savedCounts = {};
+      render();
+    },
     setTags(list, error) {
       tags = list || [];
       tagsError = error || null;
@@ -78,6 +135,10 @@ export function createSidebar({ onSearch }) {
     },
     setCounts(value) {
       counts = value;
+      render();
+    },
+    setSavedCounts(value) {
+      savedCounts = value || {};
       render();
     },
   };

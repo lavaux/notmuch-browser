@@ -829,3 +829,55 @@ mark.hit {
     bottom: 8px;
   }
 }
+
+/* ------------------------------------------------------------ Slack threads */
+
+/* Images carried as inline parts, shown under the text at the column width. */
+.inline-images {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.inline-image {
+  display: block;
+  max-width: min(100%, 76ch);
+  max-height: 480px;
+  height: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* A Slack thread reads as a conversation: tighter rows, the body aligned under the sender
+   name, and no "to #channel" line, which only repeats the channel. */
+.reader[data-source="slack"] .message {
+  padding: 0 0 6px;
+}
+
+.reader[data-source="slack"] .message-toggle {
+  padding: 8px 0 2px;
+}
+
+.reader[data-source="slack"] .message-to {
+  display: none;
+}
+
+.reader[data-source="slack"] .message-body {
+  margin-top: 2px;
+}
+
+.reader[data-source="slack"] .message-body,
+.reader[data-source="slack"] .inline-images,
+.reader[data-source="slack"] .attachments {
+  margin-left: 66px;
+}
+
+@media (max-width: 719px) {
+  .reader[data-source="slack"] .message-body,
+  .reader[data-source="slack"] .inline-images,
+  .reader[data-source="slack"] .attachments {
+    margin-left: 0;
+  }
+}

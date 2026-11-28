@@ -2,8 +2,11 @@ import { h } from "./dom.js";
 import { icon } from "./icons.js";
 import { themeButton } from "./theme.js";
 
-const LONG_PLACEHOLDER = "Search mail, for example from:alice tag:inbox";
-const SHORT_PLACEHOLDER = "Search mail";
+const PLACEHOLDERS = {
+  // On phones the Mail | Slack switch already names the mode, so the short form is one word.
+  mail: { long: "Search mail, for example from:alice tag:inbox", short: "Search", label: "Search mail with a notmuch query" },
+  slack: { long: "Search Slack, for example from:alice telecon", short: "Search", label: "Search Slack messages with a notmuch query" },
+};
 const narrow = window.matchMedia("(max-width: 719px)");
 
 const SYNTAX = [
@@ -17,7 +20,8 @@ const SYNTAX = [
   ["thread:0000000000001a2b", "one thread by id"],
 ];
 
-export function createTopbar({ onSearch, onMenu }) {
+export function createTopbar({ onSearch, onMenu, onMode }) {
+  let mode = "mail";
   const input = h("input", {
     class: "search-input",
     id: "search",
@@ -25,11 +29,11 @@ export function createTopbar({ onSearch, onMenu }) {
     name: "q",
     autocomplete: "off",
     spellcheck: "false",
-    placeholder: LONG_PLACEHOLDER,
-    "aria-label": "Search mail with a notmuch query",
   });
   const fitPlaceholder = () => {
-    input.placeholder = narrow.matches ? SHORT_PLACEHOLDER : LONG_PLACEHOLDER;
+    const text = PLACEHOLDERS[mode];
+    input.placeholder = narrow.matches ? text.short : text.long;
+    input.setAttribute("aria-label", text.label);
   };
   narrow.addEventListener("change", fitPlaceholder);
   fitPlaceholder();
@@ -103,11 +107,18 @@ export function createTopbar({ onSearch, onMenu }) {
     if (event.key === "Escape") toggleHelp(false);
   });
 
+  const modeButtons = {
+    mail: h("button", { class: "mode-option", type: "button", "aria-pressed": "true", onclick: () => onMode("mail") }, "Mail"),
+    slack: h("button", { class: "mode-option", type: "button", "aria-pressed": "false", onclick: () => onMode("slack") }, "Slack"),
+  };
+  const modeSwitch = h("div", { class: "mode-switch", role: "group", "aria-label": "Show mail or Slack" }, modeButtons.mail, modeButtons.slack);
+
   const el = h(
     "header",
     { class: "topbar" },
     h("button", { class: "icon-button menu-button", type: "button", "aria-label": "Show tags", onclick: onMenu }, icon("menu")),
     h("span", { class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true" }, icon("mail", 16)), "notmuch-browser"),
+    modeSwitch,
     form,
     themeButton(),
   );
@@ -115,6 +126,11 @@ export function createTopbar({ onSearch, onMenu }) {
     el,
     setQuery(q) {
       input.value = q === "*" ? "" : q;
+    },
+    setMode(next) {
+      mode = next;
+      for (const [key, button] of Object.entries(modeButtons)) button.setAttribute("aria-pressed", String(key === mode));
+      fitPlaceholder();
     },
     focusSearch() {
       input.focus();

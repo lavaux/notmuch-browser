@@ -194,7 +194,7 @@ Five hues, each defined per theme as lightness and chroma pairs in tokens.css an
 
 ## Layout
 
-A full-height grid: a 56px top bar over a shell of three columns, 232px tag rail, 420px thread list, and a reader that fills the rest. The panes are inset: the list and reader are bordered, white, rounded at the top corners only and run to the bottom edge; the reader has 8px side margins and 20px 32px 48px padding. Reader content is capped at 880px, message text at 76ch.
+A full-height grid: a 56px top bar (brand, the Mail | Slack switch, search, theme) over a shell of three columns, 232px tag rail, 420px thread list, and a reader that fills the rest. The panes are inset: the list and reader are bordered, white, rounded at the top corners only and run to the bottom edge; the reader has 8px side margins and 20px 32px 48px padding. Reader content is capped at 880px, message text at 76ch.
 
 Spacing is a 4/8/12/16/24 rhythm. Rows and controls are 32px high (buttons, rail items, attachments), icon buttons 36px, the search field 40px. Thread rows pad 8px 16px 8px 12px with an 8px marker column and a 10px gap.
 
@@ -225,23 +225,31 @@ Quiet rectangles. Controls, rail items and attachments use a 6px radius; the sea
 - **Icon button:** 36px square, transparent, secondary ink, hover grey fill.
 - **Focus:** a 2px accent outline with 1px offset for every focusable element, pulled inside (offset -2px) on rows and inside the search field.
 
+### Mode switch
+Mail | Slack, a two-option segmented control between the brand and the search field: a 32px pane-surface box with a strong hairline and 6px radius holding two text buttons. The pressed option takes the pressed-toggle treatment (blue wash, accent text, weight 600), the other is secondary ink with the hover grey. It stays visible on phones, where the brand hides and the search placeholder shortens to "Search".
+
 ### Search field
-40px high, 8px radius, pane surface, strong hairline. On focus-within it takes a 2px accent outline and an accent border. An empty field with its placeholder means All mail. It carries the notmuch syntax help popover, whose example chips fill the field.
+40px high, 8px radius, pane surface, strong hairline. On focus-within it takes a 2px accent outline and an accent border. An empty field with its placeholder means All mail, or All Slack in the Slack mode; the placeholder names the mode. It carries the notmuch syntax help popover, whose example chips fill the field.
 
 ### Tag rail
 Saved searches (Inbox, Unread, Flagged, All mail) then all tags, 32px items in a three-column grid (18px icon, label, count). Icons carry the item's colour: accent for Inbox and Unread, amber for Flagged, the tag's hue for tags. Active item: blue wash, accent text, weight 600. Unread counts are pills: filled accent with accent ink on Inbox and Unread, the tag's tint on tags.
+In the Slack mode the saved searches are Unread, Direct messages and All Slack, and the tags give way to one rail heading per workspace with its channels below, each a `#` icon in the channel tag's hue, the bare channel name and its unread count. Slack tags never appear in the Mail mode rail.
 
 ### Thread list
 - Two-line rows separated by hairlines. Line one: sender (ink, ellipsised), count badge, relative date. Line two: subject, then tag pills, then attachment and flag marks.
 - Unread: sender, subject and date go weight 600, subject goes ink, date goes secondary, an 8px accent dot fills the marker column, and the row takes the Unread Wash.
 - Selected: blue wash plus a 1px inset accent ring. Hover: hover grey.
 - The flag mark is Flag Amber; other marks are tertiary ink.
+- Slack rows show only the channel tag, as a `#channel` pill; `slack`, `slack/<workspace>` and `slack/dm` are not shown as pills.
 
 ### Tag chips and tag input
 26px pills filled with the tag's tint and a matching border, the name in the tint's text colour (underlined on hover) and a 24px circular remove button in the same text colour that turns alert red on hover. Tags with no hue (neutral system tags) keep the strong hairline. The add field is a dashed pill, solid with an accent ring on focus.
 
 ### Reader and messages
 Messages are separated by a top hairline, with a toggle row of chevron, a 26px round initials avatar in the sender's hue, sender (600), address, and full date. Body text is 0.906rem at 1.62 line height, max 76ch, pre-wrapped. Quoted text sits in a collapsible block with a 1px strong-hairline left rule. Attachments are 32px outlined chips whose border turns accent on hover.
+
+### Slack threads
+A thread tagged `slack` reads as a conversation: tighter message rows, no "to" line, and the body, images and attachment chips indented 66px so they align under the sender name (no indent on phones). Inline image parts are shown under the text at the column width, at most 480px high, in a 6px rounded hairline box; their chip stays so the file can be downloaded. They never go through the HTML mail frame.
 
 ### HTML mail frame
 A sandboxed iframe (popups only, no scripts) on a fixed white ground in both themes. Because it cannot run scripts it cannot size itself to its content, so its height is deliberately fixed and viewport-relative: 60vh, with a Taller control that switches it to 88vh. Do not attempt to auto-size it.

@@ -18,6 +18,8 @@ const ICONS = {
   ],
   moon: [["path", { d: "M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z" }]],
   tag: [["path", { d: "M3.5 12.5V4.5h8l9 9-8 8-9-9z" }], ["circle", { cx: 8, cy: 9, r: 1 }]],
+  hash: [["path", { d: "M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16" }]],
+  chat: [["path", { d: "M4 5.5h16v10.5H10l-4.5 3.5V16H4z" }]],
   chevronLeft: [["path", { d: "M15 5l-7 7 7 7" }]],
   chevronDown: [["path", { d: "M5 9l7 7 7-7" }]],
   undo: [["path", { d: "M9 14L4 9l5-5" }], ["path", { d: "M4 9h10a6 6 0 010 12h-3" }]],

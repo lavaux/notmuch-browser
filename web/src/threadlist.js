@@ -2,17 +2,28 @@ import { h, clear, marked } from "./dom.js";
 import { icon } from "./icons.js";
 import { authorsOf, queryTerms } from "./format.js";
 import { SYSTEM_TAGS, tagTone } from "./hue.js";
+import { hashFor } from "./router.js";
+import { isSlackTag, slackChannel } from "./scope.js";
 
 const MAX_CHIPS = 2;
 
+// Of the Slack tags only the channel one is shown, as #channel; slack, slack/<ws> and
+// slack/dm repeat what the mode and the channel already say.
+function chipLabel(tag) {
+  const ch = slackChannel(tag);
+  return ch ? `#${ch.channel}` : tag;
+}
+
 function tagChips(tags) {
-  const own = tags.filter((t) => !SYSTEM_TAGS.has(t)).sort((a, b) => a.localeCompare(b));
+  const own = tags
+    .filter((t) => !SYSTEM_TAGS.has(t) && (!isSlackTag(t) || slackChannel(t)))
+    .sort((a, b) => a.localeCompare(b));
   if (!own.length) return null;
   const more = own.length - MAX_CHIPS;
   return h(
     "span",
     { class: "thread-tags", title: own.join(", ") },
-    own.slice(0, MAX_CHIPS).map((t) => h("span", { class: "tag-pill", ...tagTone(t) }, t)),
+    own.slice(0, MAX_CHIPS).map((t) => h("span", { class: "tag-pill", ...tagTone(t) }, chipLabel(t))),
     more > 0 ? h("span", { class: "tag-more" }, `+${more}`) : null,
   );
 }
@@ -22,10 +33,10 @@ export function createThreadList({ onLoadMore, onRetry }) {
   const body = h("div", { class: "list-body", tabindex: "-1" });
   const el = h("section", { class: "list", "aria-label": "Threads" }, head, body);
   let rows = new Map();
-  let state = { query: "", terms: [], threads: [], hasMore: false, status: "idle", error: null, selected: null, loadingMore: false };
+  let state = { query: "", mode: "mail", terms: [], threads: [], hasMore: false, status: "idle", error: null, selected: null, loadingMore: false };
 
   function href(threadId) {
-    return `#q=${encodeURIComponent(state.query)}&t=${encodeURIComponent(threadId)}`;
+    return hashFor({ m: state.mode, q: state.query, t: threadId });
   }
 
   function rowEl(t) {
@@ -75,7 +86,9 @@ export function createThreadList({ onLoadMore, onRetry }) {
 
   function render() {
     clear(head);
-    head.append(h("span", { class: state.query === "*" ? "list-title" : "list-query", title: state.query }, state.query === "*" ? "All mail" : state.query), h("span", { class: "list-count" }, headText()));
+    const all = state.query === "*";
+    const title = all ? (state.mode === "slack" ? "All Slack" : "All mail") : state.query;
+    head.append(h("span", { class: all ? "list-title" : "list-query", title: state.query }, title), h("span", { class: "list-count" }, headText()));
     clear(body);
     rows = new Map();
     body.removeAttribute("aria-busy");
@@ -130,6 +143,9 @@ export function createThreadList({ onLoadMore, onRetry }) {
     el,
     get threads() {
       return state.threads;
+    },
+    get mode() {
+      return state.mode;
     },
     set(patch) {
       state = { ...state, ...patch };

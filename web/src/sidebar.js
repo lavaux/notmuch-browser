@@ -47,7 +47,8 @@ export function createSidebar({ onSearch }) {
         },
       },
       icon(name, 18),
-      h("span", { class: "rail-label" }, label),
+      // A long name (a group DM's people) is cut by the rail: hover shows it whole
+      h("span", { class: "rail-label", title: label }, label),
       count ? h("span", { class: "rail-count", title: `${count} unread threads` }, count.toLocaleString()) : null,
     );
   }

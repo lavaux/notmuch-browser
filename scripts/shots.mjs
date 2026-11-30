@@ -30,7 +30,7 @@ const check = (name, ok, extra = "") => {
 
 // A fixture labels file, so the run never reads the real ~/.local/share/slack-archive one
 const labels = join(dirname(config), "slack-labels.json");
-writeFileSync(labels, JSON.stringify({ version: 1, labels: { "slack/acme/d0dm": "Zo\u00e9 Fixture" } }));
+writeFileSync(labels, JSON.stringify({ version: 1, labels: { "slack/acme/d0dm": "Zo\u00e9 Fixture", "slack/acme/mpdm-carol--me--zoe-1": "Carol Example; Zo\u00e9 Fixture; \u2026" } }));
 const server = spawn(".venv/bin/notmuch-browser", ["--notmuch-config", config, "--slack-labels", labels, "--no-browser", "--port", String(PORT)], {
   stdio: ["ignore", "pipe", "inherit"],
 });
@@ -211,6 +211,7 @@ try {
     check("the search field speaks of Slack", ((await page.locator("#search").getAttribute("placeholder")) || "").startsWith("Search Slack"));
     check("the Slack switch is pressed", (await page.getByRole("button", { name: "Slack", exact: true }).getAttribute("aria-pressed")) === "true");
     check("channels are grouped under their workspace", (await page.locator(".rail-heading", { hasText: /^acme$/ }).count()) === 1 && (await page.locator(".rail-item", { hasText: /^general/ }).count()) === 1 && (await page.locator(".rail-item", { hasText: /^Zoé Fixture/ }).count()) === 1);
+    check("a group DM shows its people, with the full list on hover", (await page.locator(".rail-item", { hasText: /^mpdm-/ }).count()) === 0 && (await page.locator('.rail-label[title="Carol Example; Zo\u00e9 Fixture; \u2026"]').count()) === 1);
     check("a named DM shows its person, not its id", (await page.locator(".rail-item", { hasText: /^d0dm/ }).count()) === 0 && (await page.locator(".thread .tag-pill", { hasText: "#d0dm" }).count()) === 0);
     await page.locator(".rail-item", { hasText: /^general/ }).locator(".rail-count").waitFor({ timeout: 10000 }).catch(() => {});
     check("a channel shows its unread thread count", (await page.locator(".rail-item", { hasText: /^general/ }).locator(".rail-count").innerText().catch(() => "")) === "1");
@@ -306,7 +307,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".stream-item").length > 50, null, { timeout: 5000 }).catch(() => {});
     const ids = await page.locator(".stream-item").evaluateAll((els) => els.map((el) => el.dataset.thread));
     const after = (await page.locator(`.stream-item[data-thread="${anchorId}"]`).boundingBox()).y;
-    check("Show older messages adds the older ones once", ids.length === 58 && new Set(ids).size === ids.length && (await page.getByRole("button", { name: "Show older messages" }).count()) === 0, `n=${ids.length}`);
+    check("Show older messages adds the older ones once", ids.length === 59 && new Set(ids).size === ids.length && (await page.getByRole("button", { name: "Show older messages" }).count()) === 0, `n=${ids.length}`);
     check("loading older messages keeps the view on the same message", Math.abs(after - before) <= 4, `before=${before} after=${after}`);
     check("the Slack mode has the List | Stream switch", await page.locator(".stream .view-switch").isVisible());
     await page.locator(".stream .view-switch a", { hasText: "List" }).click();

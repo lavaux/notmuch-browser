@@ -196,13 +196,13 @@ def raw8bit(corpus: Corpus) -> str:
 
 
 # Slack messages shaped like slack2notmuch's output (a Slack thread with an inline image
-# and two replies, a second #general post, a DM, and an older #random channel long enough
+# and two replies, a second #general post, a DM, a group DM, and an older #random channel long enough
 # to need a second page). Hand-written so this repo does not depend on the exporter's.
 # Kept out of `build_messages()` so the corpus counts stay fixed: `add_slack` puts them
 # in their own Maildir folder and tags them the way slack2notmuch does.
 SLACK_RANDOM = 55
-SLACK_THREADS = 3 + SLACK_RANDOM
-SLACK_MESSAGES = 5 + SLACK_RANDOM
+SLACK_THREADS = 4 + SLACK_RANDOM
+SLACK_MESSAGES = 6 + SLACK_RANDOM
 
 
 def _slack(msg_id: str, channel: str, subject: str, n: int, sender: str, reply_to=None):
@@ -241,6 +241,9 @@ def build_slack_messages() -> list[tuple[str, EmailMessage, list[str]]]:
     )
     dm = _slack("slack-dm@test", "d0dm", "[#d0dm] Lunch tomorrow", 3, "carol")
     dm.set_content("Lunch tomorrow at noon?\n")
+    # A group DM: Slack names it after its people's handles
+    group = _slack("slack-group@test", "mpdm-carol--me--zoe-1", "[#mpdm-carol--me--zoe-1] Poster draft", -1, "zoe")
+    group.set_content("Poster draft attached.\n")
     # Later than every other Slack message: the thread still sits at its root's time.
     late = _slack(
         "slack-late@test", "general", "Re: [#general] Weekly telecon notes", 30, "erin", "slack-root@test"
@@ -251,6 +254,7 @@ def build_slack_messages() -> list[tuple[str, EmailMessage, list[str]]]:
         ("general", reply, []),
         ("general", post, ["-unread"]),
         ("d0dm", dm, ["+slack/dm"]),
+        ("mpdm-carol--me--zoe-1", group, ["+slack/dm", "-unread"]),
         ("general", late, []),
     ]
     # Older than #general, read, and enough of them for a second stream page.

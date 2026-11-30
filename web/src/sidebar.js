@@ -3,7 +3,7 @@ import { icon } from "./icons.js";
 import { tagQuery } from "./format.js";
 import { tagTone } from "./hue.js";
 import { hashFor } from "./router.js";
-import { isSlackTag, slackChannel } from "./scope.js";
+import { isSlackTag, slackChannel, slackLabel } from "./scope.js";
 
 // `count` names the key of the mode-scoped saved counts (setSavedCounts) or, for Inbox,
 // the per-tag counts (setCounts), which need no scoping because Slack messages never
@@ -82,7 +82,9 @@ export function createSidebar({ onSearch }) {
       const ch = slackChannel(t);
       if (!ch) continue;
       if (!byWs.has(ch.ws)) byWs.set(ch.ws, []);
-      byWs.get(ch.ws).push({ tag: t, ...ch });
+      // A named tag is a DM: show the person, with the DM icon
+      const name = slackLabel(t);
+      byWs.get(ch.ws).push({ tag: t, ...ch, label: name || ch.channel, dm: name !== null });
     }
     if (!byWs.size) {
       return [h("p", { class: "rail-note" }, "No Slack messages yet. Import an export with slack2notmuch.")];
@@ -94,9 +96,19 @@ export function createSidebar({ onSearch }) {
         { class: "rail-list" },
         byWs
           .get(ws)
-          .sort((a, b) => a.channel.localeCompare(b.channel))
+          .sort((a, b) => a.label.localeCompare(b.label))
           .map((c) =>
-            h("li", {}, item({ label: c.channel, query: tagQuery(c.tag), icon: "hash", count: unread(c.tag), tone: tagTone(c.tag) })),
+            h(
+              "li",
+              {},
+              item({
+                label: c.label,
+                query: tagQuery(c.tag),
+                icon: c.dm ? "chat" : "hash",
+                count: unread(c.tag),
+                tone: tagTone(c.tag),
+              }),
+            ),
           ),
       ),
     ]);

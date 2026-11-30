@@ -3,16 +3,17 @@ import { icon } from "./icons.js";
 import { authorsOf, queryTerms } from "./format.js";
 import { SYSTEM_TAGS, tagTone } from "./hue.js";
 import { hashFor } from "./router.js";
-import { isSlackTag, slackChannel } from "./scope.js";
+import { isSlackTag, slackChannel, slackLabel } from "./scope.js";
 import { inlineText } from "./reader.js";
 
 const MAX_CHIPS = 2;
 
-// Of the Slack tags only the channel one is shown, as #channel; slack, slack/<ws> and
-// slack/dm repeat what the mode and the channel already say.
+// Of the Slack tags only the channel one is shown, as #channel, or as the person's name
+// for a DM slack2notmuch named; slack, slack/<ws> and slack/dm repeat what the mode and
+// the channel already say.
 function chipLabel(tag) {
   const ch = slackChannel(tag);
-  return ch ? `#${ch.channel}` : tag;
+  return ch ? slackLabel(tag) || `#${ch.channel}` : tag;
 }
 
 function tagChips(tags) {

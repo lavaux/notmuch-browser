@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 import time
 from importlib import resources
 from pathlib import Path
@@ -29,6 +31,12 @@ MAX_STREAM_EXCLUDE = 500
 NM = web.AppKey("nm", Notmuch)
 STATIC = web.AppKey("static", Path)
 COUNTS = web.AppKey("counts", dict)
+SLACK_LABELS = web.AppKey("slack_labels", object)  # Path | None
+
+# Display names slack2notmuch records for channel tags (1:1 DMs), so the Slack rail can
+# show a person instead of a DM id. Tags stay ids; this is a read-only side file.
+LABEL_TAG = re.compile(r"^slack/[a-z0-9._-]+/[a-z0-9._-]+$")
+MAX_LABEL = 200
 
 APP_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -198,6 +206,33 @@ async def api_tags(request: web.Request) -> web.Response:
     return web.json_response({"tags": await request.app[NM].tags()})
 
 
+def read_slack_labels(path: Path | None) -> dict[str, str]:
+    """`{tag: name}` from slack2notmuch's labels.json. A missing, unreadable or
+    unexpected file gives no labels: the rail then shows the tag's own channel part."""
+    if path is None:
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or data.get("version") != 1:
+        return {}
+    labels = data.get("labels")
+    if not isinstance(labels, dict):
+        return {}
+    return {
+        tag: name.strip()[:MAX_LABEL]
+        for tag, name in labels.items()
+        if isinstance(tag, str) and LABEL_TAG.match(tag) and isinstance(name, str) and name.strip()
+    }
+
+
+async def api_slack_labels(request: web.Request) -> web.Response:
+    # Read per request, so a fresh slack2notmuch run shows without a restart
+    labels = await asyncio.to_thread(read_slack_labels, request.app[SLACK_LABELS])
+    return web.json_response({"labels": labels})
+
+
 async def api_tag_counts(request: web.Request) -> web.Response:
     cache = request.app[COUNTS]
     async with cache.setdefault("lock", asyncio.Lock()):
@@ -318,16 +353,20 @@ async def index(request: web.Request) -> web.StreamResponse:
 # ------------------------------------------------------------------------ app
 
 
-def create_app(nm: Notmuch, static_dir: Path | None = None) -> web.Application:
+def create_app(
+    nm: Notmuch, static_dir: Path | None = None, slack_labels: Path | None = None
+) -> web.Application:
     app = web.Application(middlewares=[security])
     app[NM] = nm
     app[STATIC] = static_dir or default_static_dir()
     app[COUNTS] = {}
+    app[SLACK_LABELS] = slack_labels
     app.router.add_get("/api/search", api_search)
     app.router.add_get("/api/stream", api_stream)
     app.router.add_get("/api/count", api_count)
     app.router.add_get("/api/tags", api_tags)
     app.router.add_get("/api/tags/counts", api_tag_counts)
+    app.router.add_get("/api/slack/labels", api_slack_labels)
     app.router.add_get("/api/thread/{id}", api_thread)
     app.router.add_post("/api/thread/{id}/tags", api_thread_tags)
     app.router.add_post("/api/message/{id}/tags", api_message_tags)

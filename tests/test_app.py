@@ -1,3 +1,4 @@
+import json
 import subprocess
 import time
 
@@ -302,3 +303,60 @@ async def test_missing_bundle_gives_a_clear_503(aiohttp_client, nm, tmp_path):
     resp = await client.get("/")
     assert resp.status == 503
     assert "npm" in await resp.text()
+
+
+# --------------------------------------------------------------- slack labels
+
+
+async def labels_client(aiohttp_client, nm, static_dir, path):
+    return await aiohttp_client(create_app(nm, static_dir, slack_labels=path))
+
+
+async def test_slack_labels_are_served_and_filtered(aiohttp_client, nm, static_dir, tmp_path):
+    path = tmp_path / "labels.json"
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "labels": {
+                    "slack/acme/d0dm": "  Zoé Ünïcode ",
+                    "slack/acme/d0long": "x" * 500,
+                    "slack/acme/empty": "   ",
+                    "not-a-slack-tag": "Nope",
+                    "slack/acme/UPPER": "Nope",
+                    "slack/acme/d0num": 7,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    client = await labels_client(aiohttp_client, nm, static_dir, path)
+    resp = await client.get("/api/slack/labels")
+    assert resp.status == 200
+    labels = (await resp.json())["labels"]
+    assert labels == {"slack/acme/d0dm": "Zoé Ünïcode", "slack/acme/d0long": "x" * 200}
+
+
+async def test_slack_labels_change_without_a_restart(aiohttp_client, nm, static_dir, tmp_path):
+    path = tmp_path / "labels.json"
+    client = await labels_client(aiohttp_client, nm, static_dir, path)
+    assert (await (await client.get("/api/slack/labels")).json()) == {"labels": {}}
+    path.write_text('{"version": 1, "labels": {"slack/acme/d0dm": "Jane"}}', encoding="utf-8")
+    assert (await (await client.get("/api/slack/labels")).json())["labels"] == {"slack/acme/d0dm": "Jane"}
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["not json", '{"version": 2, "labels": {"slack/a/b": "x"}}', '{"version": 1, "labels": []}', "[]"],
+)
+async def test_bad_slack_labels_file_gives_no_labels(aiohttp_client, nm, static_dir, tmp_path, content):
+    path = tmp_path / "labels.json"
+    path.write_text(content, encoding="utf-8")
+    client = await labels_client(aiohttp_client, nm, static_dir, path)
+    assert (await (await client.get("/api/slack/labels")).json()) == {"labels": {}}
+
+
+async def test_slack_labels_keep_the_host_check(aiohttp_client, nm, static_dir, tmp_path):
+    client = await labels_client(aiohttp_client, nm, static_dir, tmp_path / "labels.json")
+    resp = await client.get("/api/slack/labels", headers={"Host": "evil.example"})
+    assert resp.status == 403

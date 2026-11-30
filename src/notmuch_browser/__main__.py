@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import shutil
 import sys
 import webbrowser
+from pathlib import Path
 
 from aiohttp import web
 
@@ -17,16 +19,30 @@ from .notmuch import Notmuch, NotmuchError
 HOST = "127.0.0.1"  # the server never binds anything else
 
 
+def default_slack_labels() -> Path:
+    """Where slack2notmuch writes its labels.json: its default attachment store."""
+    data = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(data) / "slack-archive" / "labels.json"
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="notmuch-browser",
         description="Browse and tag a notmuch database in a local web UI.",
     )
-    parser.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765)")
+    parser.add_argument("--port", type=int, default=8800, help="port on 127.0.0.1 (default 8800)")
     parser.add_argument(
         "--notmuch-config",
         metavar="FILE",
         help="notmuch configuration file (default: the usual notmuch lookup)",
+    )
+    parser.add_argument(
+        "--slack-labels",
+        metavar="FILE",
+        type=Path,
+        default=None,
+        help="names for Slack DM tags, written by slack2notmuch "
+        "(default: $XDG_DATA_HOME/slack-archive/labels.json)",
     )
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -47,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     if not (default_static_dir() / "index.html").is_file():
         print("warning: the UI bundle is missing, run `npm ci && npm run build`", file=sys.stderr)
     url = f"http://{HOST}:{args.port}/"
-    app = create_app(nm)
+    app = create_app(nm, slack_labels=args.slack_labels or default_slack_labels())
 
     async def announce(_app: web.Application) -> None:
         print(f"notmuch {'.'.join(map(str, version))}, serving on {url} (Ctrl+C to stop)", flush=True)

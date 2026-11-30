@@ -8,7 +8,7 @@ import { createThreadList } from "./threadlist.js";
 import { createReader } from "./reader.js";
 import { createStream } from "./stream.js";
 import { queryTerms } from "./format.js";
-import { scoped, isSlackThread } from "./scope.js";
+import { scoped, isSlackThread, setSlackLabels } from "./scope.js";
 import { loadEmoji } from "./emoji.js";
 
 export function start(root) {
@@ -294,7 +294,12 @@ export function start(root) {
 
   async function loadTags() {
     try {
-      const { tags } = await api.tags();
+      // Names are a nicety: without them the rail shows the DM ids, as before
+      const [{ tags }, { labels }] = await Promise.all([
+        api.tags(),
+        api.slackLabels().catch(() => ({ labels: {} })),
+      ]);
+      setSlackLabels(labels);
       sidebar.setTags(tags);
       reader.setKnownTags(tags);
     } catch (err) {

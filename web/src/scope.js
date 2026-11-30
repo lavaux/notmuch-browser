@@ -41,6 +41,19 @@ export function slackChannel(tag) {
   return { ws: parts[1], channel: parts[2] };
 }
 
+// Display names slack2notmuch recorded for channel tags (1:1 DMs: the other person).
+// The tag itself stays the id; a tag with no name shows its channel part.
+let slackLabels = {};
+
+export function setSlackLabels(labels) {
+  slackLabels = labels || {};
+}
+
+// The name recorded for a slack/<ws>/<channel> tag, or null.
+export function slackLabel(tag) {
+  return Object.hasOwn(slackLabels, tag) ? slackLabels[tag] : null;
+}
+
 export function isSlackThread(tags) {
   return (tags || []).includes("slack");
 }

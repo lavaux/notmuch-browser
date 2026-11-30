@@ -54,6 +54,7 @@ export const api = {
   count: (q, unit) => get("/api/count", { q, unit }),
   tags: () => get("/api/tags"),
   tagCounts: () => get("/api/tags/counts"),
+  slackLabels: () => get("/api/slack/labels"),
   thread: (id, signal) => get(`/api/thread/${encodeURIComponent(id)}`, {}, signal),
   tagThread: (id, add, remove) => post(`/api/thread/${encodeURIComponent(id)}/tags`, { add, remove }),
   tagMessage: (id, add, remove) => post(`/api/message/${encodeURIComponent(id)}/tags`, { add, remove }),

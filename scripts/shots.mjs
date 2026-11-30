@@ -1,8 +1,9 @@
 // Drives the real UI against a fixture database. Asserts behaviour, then captures screenshots.
 //   node scripts/shots.mjs /tmp/nb-fixture/notmuch-config [outdir]
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -27,7 +28,10 @@ const check = (name, ok, extra = "") => {
   if (!ok) failures += 1;
 };
 
-const server = spawn(".venv/bin/notmuch-browser", ["--notmuch-config", config, "--no-browser", "--port", String(PORT)], {
+// A fixture labels file, so the run never reads the real ~/.local/share/slack-archive one
+const labels = join(dirname(config), "slack-labels.json");
+writeFileSync(labels, JSON.stringify({ version: 1, labels: { "slack/acme/d0dm": "Zo\u00e9 Fixture" } }));
+const server = spawn(".venv/bin/notmuch-browser", ["--notmuch-config", config, "--slack-labels", labels, "--no-browser", "--port", String(PORT)], {
   stdio: ["ignore", "pipe", "inherit"],
 });
 await new Promise((resolve, reject) => {
@@ -206,7 +210,8 @@ try {
     check("the URL carries the Slack mode", page.url().includes("m=slack"));
     check("the search field speaks of Slack", ((await page.locator("#search").getAttribute("placeholder")) || "").startsWith("Search Slack"));
     check("the Slack switch is pressed", (await page.getByRole("button", { name: "Slack", exact: true }).getAttribute("aria-pressed")) === "true");
-    check("channels are grouped under their workspace", (await page.locator(".rail-heading", { hasText: /^acme$/ }).count()) === 1 && (await page.locator(".rail-item", { hasText: /^general/ }).count()) === 1 && (await page.locator(".rail-item", { hasText: /^d0dm/ }).count()) === 1);
+    check("channels are grouped under their workspace", (await page.locator(".rail-heading", { hasText: /^acme$/ }).count()) === 1 && (await page.locator(".rail-item", { hasText: /^general/ }).count()) === 1 && (await page.locator(".rail-item", { hasText: /^Zoé Fixture/ }).count()) === 1);
+    check("a named DM shows its person, not its id", (await page.locator(".rail-item", { hasText: /^d0dm/ }).count()) === 0 && (await page.locator(".thread .tag-pill", { hasText: "#d0dm" }).count()) === 0);
     await page.locator(".rail-item", { hasText: /^general/ }).locator(".rail-count").waitFor({ timeout: 10000 }).catch(() => {});
     check("a channel shows its unread thread count", (await page.locator(".rail-item", { hasText: /^general/ }).locator(".rail-count").innerText().catch(() => "")) === "1");
     await page.locator(".rail-item", { hasText: /^Unread/ }).locator(".rail-count").waitFor({ timeout: 10000 }).catch(() => {});

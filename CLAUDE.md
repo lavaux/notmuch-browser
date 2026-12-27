@@ -1,13 +1,13 @@
 # notmuch-browser
 
-Local web UI over the notmuch CLI. Python (aiohttp) REST API in `src/notmuch_browser/`, vanilla JS and CSS in `web/src/` bundled by webpack into `src/notmuch_browser/static/` (gitignored, shipped in the wheel).
+Local web UI over the notmuch index of a mailpackfs store, read through the `mailpack` Python library. Python (aiohttp) REST API in `src/notmuch_browser/`, vanilla JS and CSS in `web/src/` bundled by webpack into `src/notmuch_browser/static/` (gitignored, shipped in the wheel).
 
 ## Commands
 
-- `uv sync && npm ci` set up.
+- `uv sync && npm ci` set up. uv builds `mailpack` from its git repository (SSH access and cargo, about a minute the first time).
 - `npm run build` compile the UI. `npm run dev` rebuilds on change (the Python server serves `static/`, reload the page).
-- `uv run pytest` run the tests. They use a throwaway notmuch database from `tests/conftest.py` and must never touch `/home/lavaux/Mail` or any real database.
-- `uv run python scripts/fixture_db.py /tmp/nb-fixture` makes a fixture database. `node scripts/shots.mjs /tmp/nb-fixture/notmuch-config` runs the browser checks and writes screenshots to `shots/`.
+- `uv run pytest` run the tests. They use throwaway stores with their own daemon (`tests/scratch_store.py`, which needs the `mailpackfs` command) and must never touch `/home/lavaux/Mail` or any real store.
+- `uv run python scripts/fixture_db.py /tmp/nb-fixture` makes a fixture store, and with `--run` serves the app on it. `node scripts/shots.mjs /tmp/nb-fixture` runs the browser checks and writes screenshots to `shots/`.
 - `scripts/release.sh` builds the wheel and sdist and checks them. It never uploads. Publishing is a separate step that needs the owner's go.
 
 ## Build order
@@ -16,14 +16,16 @@ Local web UI over the notmuch CLI. Python (aiohttp) REST API in `src/notmuch_bro
 
 ## Rules
 
-- Always run notmuch with an argument list, never through a shell, and put user queries after `--`. Tag names and ids are validated in `notmuch.py` before they reach argv or a batch line.
-- The only write path is `notmuch tag`. Do not add indexing, sending or deleting.
+- Never start the `notmuch` command. `notmuch.py` is the only module that opens the store. Tag names and ids are validated there before they reach a query or a tag change.
+- Use the store in client mode only, through the running daemon. A store opened directly is locked, and the daemon and its mounts stay down.
+- `mailpack` is pinned by a git tag in `pyproject.toml`. Keep it at the daemon's version. After a bump, check the error texts matched in `notmuch.py` and the `--with` line of the README.
+- The only write path is `Search.tag`. Never call `Search.sync`. Do not add indexing, sending or deleting.
 - The server binds 127.0.0.1 only. Keep the Host, Origin and content type checks in `app.py`. `tests/test_app.py` has the cases that must stay red when a check is removed.
 - HTML mail is hostile input. Sanitise with nh3 (`render.py`), serve it as its own document with an explicit CSP, show it in `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox">` with no scripts and no same-origin.
 - In `web/src` never put untrusted strings through `innerHTML`. Use `h()` from `dom.js` (text nodes and `setAttribute`). `Element.append` turns arrays and `null` into text, so use the `append` helper from `dom.js` for those.
 - Under `prefers-reduced-motion` the reset leaves a 0.01ms transition, so a style read right after a change can be stale for a frame. Tests wait for the value.
-- `notmuch tag` blocks while another process holds the write lock. The adapter turns a short write timeout into `DatabaseBusy` (HTTP 503).
-- Counting every tag takes about 7 s on a 91k-thread database, so tag counts load lazily and are cached for 30 s.
+- A library call cannot be interrupted. When the daemon is away or stuck the adapter raises `DatabaseBusy` (HTTP 503), and a write that had started may still land: the message must say so.
+- Tag counts load lazily and are cached for 30 s. Counting 8 tags took 0.06 s on a 112k-thread store (it took 7 s with the notmuch command).
 - Playwright is pinned to 1.62.0 to match the cached Chromium. Bumping it needs `npx playwright install chromium`.
 - No em dashes in prose, docs or commit messages.
 

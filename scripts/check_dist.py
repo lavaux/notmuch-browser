@@ -15,6 +15,9 @@ if len(wheels) != 1 or len(sdists) != 1:
 
 with zipfile.ZipFile(wheels[0]) as wheel:
     names = wheel.namelist()
+    metadata = next(wheel.read(n).decode() for n in names if n.endswith(".dist-info/METADATA"))
+if "\nRequires-Dist: mailpack" not in metadata:
+    problems.append("wheel does not depend on mailpack")
 for needed in ("notmuch_browser/static/index.html", "notmuch_browser/__main__.py"):
     if needed not in names:
         problems.append(f"wheel is missing {needed}")

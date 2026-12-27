@@ -5,11 +5,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
-import shutil
 import sys
 import webbrowser
 from pathlib import Path
 
+import mailpack
 from aiohttp import web
 
 from . import __version__
@@ -28,13 +28,20 @@ def default_slack_labels() -> Path:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="notmuch-browser",
-        description="Browse and tag a notmuch database in a local web UI.",
+        description="Browse and tag the mail of a mailpackfs store in a local web UI.",
     )
     parser.add_argument("--port", type=int, default=8800, help="port on 127.0.0.1 (default 8800)")
     parser.add_argument(
         "--notmuch-config",
         metavar="FILE",
-        help="notmuch configuration file (default: the usual notmuch lookup)",
+        help="notmuch configuration file the store was indexed with "
+        "(default: the usual notmuch lookup)",
+    )
+    parser.add_argument(
+        "--store",
+        metavar="DIR",
+        help="mailpack store, with its --notmuch-config "
+        "(default: the store of the mailpackfs configuration)",
     )
     parser.add_argument(
         "--slack-labels",
@@ -46,17 +53,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.store and not args.notmuch_config:
+        parser.error("--store needs --notmuch-config")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if shutil.which("notmuch") is None:
-        print("error: the notmuch command was not found on PATH", file=sys.stderr)
-        return 1
-    nm = Notmuch(config=args.notmuch_config)
+    nm = Notmuch(store=args.store, config=args.notmuch_config)
     try:
-        version = asyncio.run(nm.check_version())
+        asyncio.run(nm.open())
     except NotmuchError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -66,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     app = create_app(nm, slack_labels=args.slack_labels or default_slack_labels())
 
     async def announce(_app: web.Application) -> None:
-        print(f"notmuch {'.'.join(map(str, version))}, serving on {url} (Ctrl+C to stop)", flush=True)
+        print(f"mailpack {mailpack.library_version()}, serving on {url} (Ctrl+C to stop)", flush=True)
         if not args.no_browser:
             webbrowser.open(url)
 
@@ -76,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         print(f"error: cannot listen on {HOST}:{args.port}: {exc.strerror}", file=sys.stderr)
         return 1
+    finally:
+        nm.close()
     return 0
 
 

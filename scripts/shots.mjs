@@ -1,20 +1,21 @@
-// Drives the real UI against a fixture database. Asserts behaviour, then captures screenshots.
-//   node scripts/shots.mjs /tmp/nb-fixture/notmuch-config [outdir]
+// Drives the real UI against a fixture store. Asserts behaviour, then captures screenshots.
+//   node scripts/shots.mjs /tmp/nb-fixture [outdir]
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
-const config = process.argv[2];
+const fixture = process.argv[2];
 const out = process.argv[3] || "shots";
-if (!config) {
-  console.error("usage: node scripts/shots.mjs <notmuch-config> [outdir]");
+if (!fixture) {
+  console.error("usage: node scripts/shots.mjs <fixture directory> [outdir]");
   process.exit(2);
 }
 mkdirSync(out, { recursive: true });
+mkdirSync(fixture, { recursive: true });
 const PORT = Number(process.env.SHOTS_PORT || 8799);
 const BASE = `http://127.0.0.1:${PORT}`;
 let failures = 0;
@@ -29,11 +30,13 @@ const check = (name, ok, extra = "") => {
 };
 
 // A fixture labels file, so the run never reads the real ~/.local/share/slack-archive one
-const labels = join(dirname(config), "slack-labels.json");
+const labels = join(fixture, "slack-labels.json");
 writeFileSync(labels, JSON.stringify({ version: 1, labels: { "slack/acme/d0dm": "Zo\u00e9 Fixture", "slack/acme/mpdm-carol--me--zoe-1": "Carol Example; Zo\u00e9 Fixture; \u2026" } }));
-const server = spawn(".venv/bin/notmuch-browser", ["--notmuch-config", config, "--slack-labels", labels, "--no-browser", "--port", String(PORT)], {
+const server = spawn(".venv/bin/python", ["scripts/fixture_db.py", fixture, "--run", "--slack-labels", labels, "--no-browser", "--port", String(PORT)], {
   stdio: ["ignore", "pipe", "inherit"],
 });
+// However this script ends: the server holds a scratch daemon of its own.
+process.on("exit", () => server.kill());
 await new Promise((resolve, reject) => {
   // Cleared once the server is up: left running, it killed the server 15 s into the checks.
   const timer = setTimeout(() => {

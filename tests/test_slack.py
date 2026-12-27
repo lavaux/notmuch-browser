@@ -4,6 +4,7 @@ messages, and the attachment fields the reader needs to show inline Slack images
 import pytest
 
 from notmuch_browser.app import create_app
+from notmuch_browser.notmuch import BadQuery
 
 from conftest import SLACK_MESSAGES, SLACK_THREADS, build_slack_messages
 
@@ -37,10 +38,11 @@ async def test_slack_messages_are_tagged_and_out_of_the_inbox(slack):
     assert int(slack.cli("count", "--output=threads", "--", "tag:slack")) == SLACK_THREADS
 
 
-async def test_star_cannot_be_wrapped(slack):
-    # Why scope.js replaces `*` instead of wrapping it: notmuch reads `*` as "all" only
-    # as the whole query.
-    assert int(slack.cli("count", "--", "(*) and not tag:slack")) == 0
+async def test_star_cannot_be_wrapped(nm, slack):
+    # Why scope.js replaces `*` instead of wrapping it: `*` means "all" only as the whole
+    # query, and is refused inside another.
+    with pytest.raises(BadQuery):
+        await nm.count("(*) and not tag:slack")
     assert int(slack.cli("count", "--", "not tag:slack")) > 0
 
 
@@ -85,12 +87,13 @@ async def test_inline_image_part_is_described_and_served(client, slack):
     assert (await part.read()).startswith(b"\x89PNG")
 
 
-async def test_unbalanced_query_could_escape_the_wrapper(slack):
+async def test_unbalanced_query_could_escape_the_wrapper(nm, slack):
     # Why scope.js sends a query with unbalanced parentheses unwrapped: wrapped, its stray
     # parenthesis closes the wrapper and the syntax error disappears.
-    assert int(slack.cli("count", "--", "(foo AND () and not tag:slack")) == 0
-    with pytest.raises(Exception):
-        slack.cli("count", "--", "foo AND (")
+    query = "subject:nothing) or (tag:slack"
+    with pytest.raises(BadQuery):
+        await nm.count(query)
+    assert await nm.count(f"tag:inbox and ({query})") == SLACK_MESSAGES
 
 
 # ---------------------------------------------------------------- the stream
@@ -186,17 +189,15 @@ async def test_stream_cursor_handles_threads_in_the_same_second(client, slack):
     from email.utils import format_datetime
     from datetime import datetime, timezone
 
-    folder = slack.mail / "Slack" / "acme" / "ties"
-    for sub in ("cur", "new", "tmp"):
-        (folder / sub).mkdir(parents=True, exist_ok=True)
+    files = {}
     for n in range(5):
         msg = build_slack_messages()[0][1]
         del msg["Message-ID"], msg["Date"], msg["Subject"]
         msg["Message-ID"] = f"<tie{n}@test>"
         msg["Subject"] = f"[#ties] Tie {n}"
         msg["Date"] = format_datetime(datetime(2026, 3, 1, tzinfo=timezone.utc))
-        (folder / "new" / f"tie-{n}").write_bytes(msg.as_bytes())
-    slack.cli("new")
+        files[f"Slack/acme/ties/new/tie-{n}"] = msg.as_bytes()
+    slack.put(files)
     slack.cli("tag", "+slack", "+slack/acme/ties", "--", "path:Slack/acme/ties/**")
     pages = await walk(client, "tag:slack/acme/ties", 2)
     ids = [item["root"]["id"] for page in pages for item in page["items"]]

@@ -1,6 +1,4 @@
 import json
-import subprocess
-import time
 
 import pytest
 
@@ -259,25 +257,42 @@ async def test_tag_write_validation(client):
     assert resp.status == 400
 
 
-async def test_busy_database_gives_503(client, corpus):
-    holder = subprocess.Popen(
-        ["notmuch", "tag", "--batch"],
-        stdin=subprocess.PIPE,
-        env=corpus.env(),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    try:
-        time.sleep(1.0)
-        resp = await post(client, "/api/message/plain1@test/tags", {"add": ["flagged"]})
+async def test_a_daemon_away_gives_503_until_it_is_back(client, corpus):
+    assert (await client.get("/api/count")).status == 200
+    corpus.stop()
+    for resp in (
+        await client.get("/api/count"),
+        await post(client, "/api/message/plain1@test/tags", {"add": ["flagged"]}),
+    ):
         assert resp.status == 503
         assert resp.headers["Retry-After"] == "5"
-        assert (await resp.json())["kind"] == "busy"
-        # Reads are not blocked by a writer.
-        assert (await client.get("/api/count")).status == 200
-    finally:
-        holder.stdin.close()
-        holder.wait(timeout=10)
+        body = await resp.json()
+        assert body["kind"] == "busy" and "not running" in body["error"]
+    corpus.start()
+    resp = await post(client, "/api/message/plain1@test/tags", {"add": ["flagged"]})
+    assert resp.status == 200
+
+
+async def test_counts_are_forgotten_after_a_failed_write(client, nm, corpus):
+    counts = (await (await client.get("/api/tags/counts")).json())["counts"]
+    assert counts["flagged"] == 0
+    nm.write_timeout = 0.3
+    corpus.pause()
+    changes = [{"id": "plain1@test", "add": ["flagged"], "remove": []}]
+    resp = await post(client, "/api/messages/tags", {"changes": changes})
+    assert resp.status == 503
+    assert "may still be applied" in (await resp.json())["error"]
+    corpus.resume()
+    nm.write_timeout = 5.0
+    await nm.tag_batch([{"id": "plain1@test", "add": ["after"], "remove": []}])
+    counts = (await (await client.get("/api/tags/counts")).json())["counts"]
+    assert counts["flagged"] == 1
+
+
+async def test_an_id_that_is_not_text_gives_400(client):
+    changes = [{"id": "\ud800@test", "add": ["x"], "remove": []}]
+    resp = await post(client, "/api/messages/tags", {"changes": changes})
+    assert resp.status == 400
 
 
 # --------------------------------------------------------------------- static

@@ -207,10 +207,12 @@ export function start(root) {
 
   function fail(err, retry) {
     const busy = err instanceof ApiError && err.kind === "busy";
-    toast(
-      busy ? "The notmuch database is busy, another program is writing to it. Nothing was changed." : err.message,
-      { kind: busy ? "busy" : "error", actions: retry ? [{ label: "Try again", run: retry }] : [], duration: 12000 },
-    );
+    // The server says whether a busy write can still land, so its message shows as is.
+    toast(err.message, {
+      kind: busy ? "busy" : "error",
+      actions: retry ? [{ label: "Try again", run: retry }] : [],
+      duration: 12000,
+    });
   }
 
   // Every write goes through here: it applies what the server reports as changed, offers

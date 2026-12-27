@@ -1,36 +1,35 @@
 # notmuch-browser
 
-A small web UI to search, read and tag the mail in a [notmuch](https://notmuchmail.org) database. It runs on your own machine and talks to the `notmuch` command line. Your mail never leaves the computer it is on.
+A small web UI to search, read and tag the mail of a mailpackfs store, with the query language of [notmuch](https://notmuchmail.org). It runs on your own machine and reads the store through the `mailpack` library. Your mail never leaves the computer it is on.
 
 ![Three panes: tags, threads, reader](docs/screenshot.png)
 
 ## Install
 
-You need Python 3.11 or newer and the `notmuch` command (0.36 or newer, developed against 0.40). You do not need Node.
+You need Linux, Python 3.11 or newer, and a [mailpackfs](https://git.guilhem-lavaux.eu/guilhem/mailpackfs) store whose daemon is running (`systemctl --user start mailpackfs`). A plain notmuch database is no longer supported, and the `notmuch` command is not used.
+
+The `mailpack` library is not on PyPI, so this version is not either. Installing it needs SSH access to the mailpackfs repository and a Rust toolchain. Build the wheel with `scripts/release.sh` (see [Releasing](#releasing)), then:
 
 ```sh
-uv tool install notmuch-browser
+uv tool install dist/notmuch_browser-*.whl --with "mailpack @ git+ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git@v0.2.0-pre.8#subdirectory=mailpack-capi/python"
 notmuch-browser
 ```
 
-Or run it once without installing:
-
-```sh
-uvx notmuch-browser
-```
+Keep the `--with` part: without it, `uv` looks for a `mailpack` on PyPI, which is not this one. The library and the daemon should have the same version.
 
 The server listens on `http://127.0.0.1:8765/` and opens your browser. Options:
 
 | Option | Meaning |
 |---|---|
 | `--port N` | listen on another port (default 8765) |
-| `--notmuch-config FILE` | use a specific notmuch configuration file |
+| `--notmuch-config FILE` | the notmuch configuration file the store was indexed with (default: the one notmuch would read) |
+| `--store DIR` | another mailpack store, together with its `--notmuch-config` (default: the store of the mailpackfs configuration) |
 | `--slack-labels FILE` | names for Slack DM tags, written by `slack2notmuch` (default `$XDG_DATA_HOME/slack-archive/labels.json`, else `~/.local/share/slack-archive/labels.json`) |
 | `--no-browser` | do not open a browser window |
 
 ## Using it
 
-Type a notmuch query in the search field and press Enter. The help button next to the field lists the common prefixes, and `man notmuch-search-terms` has the full syntax. The left rail holds saved searches (Inbox, Unread, Flagged, All mail) and every tag, with the number of unread threads loading in the background.
+Type a notmuch query in the search field and press Enter. The help button next to the field lists the common prefixes, and `man notmuch-search-terms` has the full syntax. The index refuses a few of its forms with an error: regular expressions (`from:/ali.*/`), wildcards (`allocat*`), date words (`date:yesterday`) and `-word` (use `not word`). A thread with a chain of more than about 120 replies cannot be shown. The left rail holds saved searches (Inbox, Unread, Flagged, All mail) and every tag, with the number of unread threads loading in the background.
 
 | Key | Action |
 |---|---|
@@ -57,9 +56,9 @@ The light and dark themes follow your system. The button in the top bar override
 
 ## What it does to your mail
 
-Reading changes nothing. The only write is `notmuch tag`. It never indexes, sends, composes or deletes.
+Reading changes nothing. The only write is a tag change. It never indexes, sends, composes or deletes.
 
-Read this if you use `maildir.synchronize_flags=true` (the notmuch default): changing the `unread`, `flagged`, `replied`, `draft` or `passed` tags renames the message files in your Maildir, because notmuch keeps the Maildir flags in step. If an IMAP sync tool also works on that Maildir, avoid tagging while it runs. If another program holds the database write lock, for example `notmuch new`, a tag change fails after a few seconds with a clear "database busy" message and changes nothing.
+Read this if you use `maildir.synchronize_flags=true` (the notmuch default): changing the `unread`, `flagged`, `replied`, `draft` or `passed` tags renames the message files in your Maildir, because mailpackfs, like notmuch, keeps the Maildir flags in step. If an IMAP sync tool also works on that Maildir, avoid tagging while it runs. If the mailpackfs daemon stops or does not answer, requests fail with a clear message and work again once it is back. A tag change that was already sent may still be applied then, and the message says so.
 
 ## Security model
 
@@ -75,13 +74,15 @@ Read this if you use `maildir.synchronize_flags=true` (the notmuch default): cha
 uv sync
 npm ci
 npm run build          # compiles web/src into src/notmuch_browser/static
-uv run pytest          # tests use a throwaway database, never your real one
-uv run notmuch-browser --notmuch-config "$(uv run python scripts/fixture_db.py /tmp/nb-fixture)"
+uv run pytest          # tests use throwaway stores, never your real one
+uv run python scripts/fixture_db.py /tmp/nb-fixture --run    # the app on a made-up store
 ```
 
 `npm run dev` rebuilds on change. The Python server serves the built files, so reload the page.
 
-`node scripts/shots.mjs <notmuch-config>` drives the real UI with Playwright against a fixture database, checks behaviour and writes screenshots.
+The first `uv sync` compiles `mailpack`, which takes about a minute. The tests also need the `mailpackfs` command, to make their stores.
+
+`node scripts/shots.mjs /tmp/nb-fixture` drives the real UI with Playwright against that store, checks behaviour and writes screenshots.
 
 ### Releasing
 
@@ -89,7 +90,7 @@ uv run notmuch-browser --notmuch-config "$(uv run python scripts/fixture_db.py /
 scripts/release.sh
 ```
 
-builds the bundle, then the wheel and sdist, and checks their contents. The bundle is not stored in git, so a wheel built without `npm run build` would have no UI. The build refuses to run in that case. The script does not upload anything. Publish with `uv publish` when you are ready.
+builds the bundle, then the wheel and sdist, and checks their contents. The bundle is not stored in git, so a wheel built without `npm run build` would have no UI. The build refuses to run in that case. The script does not upload anything. Do not publish the wheel before `mailpack` is on PyPI.
 
 ## License
 

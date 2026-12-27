@@ -155,8 +155,7 @@ def _bounce():
 async def test_message_with_an_embedded_message_renders(nm, corpus):
     # notmuch puts the returned message of a bounce or a forward in the part's content as
     # {headers, body}, which has no part id. It used to break the whole thread with a 500.
-    (corpus.mail / "cur" / "bounce.test:2,").write_bytes(_bounce().as_bytes())
-    corpus.cli("new")
+    corpus.put({"cur/bounce.test:2,": _bounce().as_bytes()})
     view = thread_view("t", await nm.show_thread(corpus.thread_of("bounce@test")))
     [msg] = view["messages"]
     assert msg["text"].startswith("Your message could not be delivered.")

@@ -1,15 +1,18 @@
 import asyncio
-import os
-import subprocess
+import json
+import threading
 import time
 
+import mailpack
 import pytest
 
+from notmuch_browser.__main__ import main
 from notmuch_browser.notmuch import (
     BadQuery,
     DatabaseBusy,
     NotFound,
-    decode_output,
+    Notmuch,
+    NotmuchError,
     iter_messages,
     message_query,
     quote_term,
@@ -18,8 +21,12 @@ from notmuch_browser.notmuch import (
 )
 
 
-async def test_version_ok(nm):
-    assert await nm.check_version() >= (0, 36)
+async def test_open_finds_the_default_store(corpus):
+    # `corpus` points the environment of this process at the scratch store.
+    nm = Notmuch()
+    await nm.open()
+    assert await nm.count("*") == 23
+    nm.close()
 
 
 async def test_count_units(nm, corpus):
@@ -44,15 +51,13 @@ async def test_search_pages_and_order(nm):
     assert stamps == sorted(stamps, reverse=True)
 
 
-async def test_search_query_that_looks_like_an_option(nm):
-    # After `--` a leading dash is query text. If it acted as a flag, `--format=text`
-    # would make the output non-JSON and `--limit=1` would cap the result.
-    assert await nm.search("--format=text", 0, 5) == []
-    assert await nm.search("--limit=1", 0, 5) == []
+@pytest.mark.parametrize("query", ["--format=text", "--limit=1", "", "from:/ali.*/", "subject:gree*"])
+async def test_search_refuses_what_the_index_does_not_support(nm, query):
+    with pytest.raises(BadQuery):
+        await nm.search(query, 0, 5)
 
 
 async def test_bad_query_is_reported(nm):
-    # `tag:(` is accepted by notmuch (empty result), `foo AND (` is a real parse error.
     with pytest.raises(BadQuery):
         await nm.search("foo AND (", 0, 5)
     with pytest.raises(BadQuery):
@@ -140,52 +145,134 @@ async def test_tag_rejects_conflicting_and_empty(nm):
 
 
 async def test_flag_sync_renames_maildir_file(nm, corpus):
-    before = {p.name for p in (corpus.mail / "cur").iterdir()}
+    [before] = corpus.files_of("plain1@test")
+    assert before.endswith(":2,")
     await nm.apply_tag_changes('id:"plain1@test"', ["flagged"], [])
-    after = {p.name for p in (corpus.mail / "cur").iterdir()}
-    gone, new = before - after, after - before
-    assert len(gone) == 1 and len(new) == 1
-    assert new.pop().endswith(":2,F")
+    assert corpus.files_of("plain1@test") == [before + "F"]
 
 
-async def test_database_busy_when_locked(nm, corpus):
-    """Hold the Xapian write lock with a batch tagger whose stdin stays open."""
-    holder = subprocess.Popen(
-        ["notmuch", "tag", "--batch"],
-        stdin=subprocess.PIPE,
-        env=corpus.env(),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    try:
-        time.sleep(1.0)
-        assert holder.poll() is None
-        with pytest.raises(DatabaseBusy):
-            await nm.apply_tag_changes('id:"plain1@test"', ["flagged"], [])
-    finally:
-        holder.stdin.close()
-        holder.wait(timeout=10)
-    # Once the lock is released the same call works again.
-    await nm.apply_tag_changes('id:"plain1@test"', ["flagged"], [])
-    assert "flagged" in corpus.tags_of("plain1@test")
-    assert os.path.exists(corpus.config)
+# ------------------------------------------------------ the daemon away or stuck
 
 
-# ------------------------------------------------------ non-UTF-8 output
+async def test_no_daemon_is_refused_without_locking_the_store(nm, corpus):
+    corpus.stop()
+    with pytest.raises(DatabaseBusy, match="not running"):
+        await nm.open()
+    # Still free: another process of the store can take it.
+    with corpus.opened() as store:
+        assert store.mode is mailpack.Mode.DIRECT
 
 
-@pytest.mark.parametrize(
-    "raw, text",
-    [
-        ("Café “ok”".encode(), "Café “ok”"),
-        (b"caf\xe9", "café"),
-        (b"\xe2\x80", "\u00e2\u20ac"),
-        (b"\x81\x93ok\x94", "\x81“ok”"),
-        (b"\xe2\x80\x9c ok \xe9", "“ ok é"),
-    ],
-)
-def test_decode_output_falls_back_per_byte(raw, text):
-    assert decode_output(raw) == text
+async def test_main_reports_a_missing_daemon(corpus, capsys):
+    corpus.stop()
+    args = ["--store", str(corpus.store), "--notmuch-config", str(corpus.config), "--no-browser"]
+    assert await asyncio.to_thread(main, args) == 1
+    assert "systemctl --user start mailpackfs" in capsys.readouterr().err
+
+
+async def test_open_reports_another_notmuch_config(corpus, tmp_path):
+    other = tmp_path / "other-config"
+    other.write_text(corpus.config.read_text())
+    nm = Notmuch(store=str(corpus.store), config=str(other))
+    with pytest.raises(NotmuchError, match="follows the notmuch config") as caught:
+        await nm.open()
+    assert not isinstance(caught.value, BadQuery)
+    nm.close()
+
+
+async def test_open_gives_up_on_a_paused_daemon(nm, corpus):
+    corpus.pause()
+    start = time.monotonic()
+    with pytest.raises(DatabaseBusy, match="in time"):
+        await nm.open(timeout=0.3)
+    assert time.monotonic() - start < 2
+
+
+async def test_a_stopped_daemon_is_busy_and_its_return_is_noticed(nm, corpus):
+    await nm.open()
+    corpus.stop()
+    with pytest.raises(DatabaseBusy, match="not running"):
+        await nm.count("*")
+    corpus.start()
+    assert await nm.count("*") == 23
+
+
+async def test_a_write_given_up_on_can_still_land_and_says_so(nm, corpus):
+    await nm.open()
+    nm.write_timeout = 0.3
+    corpus.pause()
+    entries = [{"id": "plain1@test", "add": ["late"], "remove": []}]
+    start = time.monotonic()
+    with pytest.raises(DatabaseBusy, match="may still be applied"):
+        await nm.tag_batch(entries)
+    # The first write keeps the only slot, so this one never starts.
+    with pytest.raises(DatabaseBusy, match="Nothing was changed"):
+        await nm.tag_batch([{"id": "plain1@test", "add": ["never"], "remove": []}])
+    assert time.monotonic() - start < 2
+    corpus.resume()
+    nm.write_timeout = 5.0
+    await nm.tag_batch([{"id": "plain1@test", "add": ["after"], "remove": []}])
+    tags = corpus.tags_of("plain1@test")
+    assert "late" in tags and "after" in tags and "never" not in tags
+
+
+@pytest.mark.parametrize("write", [False, True])
+async def test_a_daemon_killed_during_a_call_is_busy(nm, corpus, write):
+    await nm.open()
+    corpus.pause()
+    entries = [{"id": "plain1@test", "add": ["x"], "remove": []}]
+    call = asyncio.ensure_future(nm.tag_batch(entries) if write else nm.count("*"))
+    await asyncio.sleep(0.3)
+    corpus.kill()
+    with pytest.raises(DatabaseBusy, match="stopped during") as caught:
+        await call
+    assert ("may still be applied" in str(caught.value)) is write
+
+
+def test_a_call_that_outlives_its_event_loop_ends_quietly(nm, corpus, monkeypatch):
+    failures = []
+    monkeypatch.setattr(threading, "excepthook", failures.append)
+    asyncio.run(nm.open())
+    corpus.pause()
+    nm.read_timeout = 0.3
+    with pytest.raises(DatabaseBusy):
+        asyncio.run(nm.count("*"))
+    [stuck] = [t for t in threading.enumerate() if t.name == "mailpack"]
+    corpus.resume()
+    stuck.join(5)
+    assert not stuck.is_alive() and not failures
+
+
+async def test_a_broken_handle_is_replaced(nm):
+    await nm.open()
+    first = nm._index
+
+    def broken(index):
+        raise mailpack.InternalError("a bug")
+
+    with pytest.raises(NotmuchError):
+        await nm._call(broken)
+    assert first.closed
+    assert await nm.count("*") == 23
+
+
+# ------------------------------------------------------ the shape of the results
+
+
+async def test_results_have_the_shape_of_notmuch_json(nm, corpus, raw8bit):
+    def oracle(*args):
+        return json.loads(corpus.cli(*args))
+
+    summaries = await nm.summary("*", "newest-first")
+    assert len(summaries) > 5
+    assert summaries == oracle("search", "--format=json", "--", "*")
+    for row in summaries:
+        want = oracle(
+            "show", "--format=json", "--entire-thread=true", "--include-html", "--", f"thread:{row['thread']}"
+        )
+        for message in iter_messages(want):
+            assert message.pop("crypto") == {}  # the one key the library leaves out
+        assert await nm.show_thread(row["thread"]) == want
 
 
 async def test_show_thread_with_raw_8bit_body(nm, raw8bit):
@@ -198,13 +285,13 @@ async def test_show_thread_with_raw_8bit_body(nm, raw8bit):
 
 async def test_a_write_does_not_wait_behind_reads(nm, corpus):
     # Writes have their own slot: with every read slot held, a tag edit still runs.
-    for _ in range(nm.max_processes):
+    for _ in range(nm.max_reads):
         await nm._sem.acquire()
     try:
         await asyncio.wait_for(
             nm.tag_batch([{"id": "plain1@test", "add": ["lane"], "remove": []}]), timeout=10
         )
     finally:
-        for _ in range(nm.max_processes):
+        for _ in range(nm.max_reads):
             nm._sem.release()
     assert "lane" in corpus.tags_of("plain1@test")

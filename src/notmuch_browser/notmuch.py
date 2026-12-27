@@ -1,68 +1,49 @@
-"""Async wrapper over the notmuch command line.
+"""The notmuch index of a mailpack store, through the `mailpack` library.
 
-Every call spawns `notmuch` with an argument list, never through a shell. User
-supplied queries always come after a `--` separator. Tag names and identifiers
-are validated before they reach an argument list or a batch line.
+The library runs in this process and asks the mailpackfs daemon, one connection per call.
+The store is never held open directly: that would take its lock, and the daemon could not
+start. The only write is `Search.tag`. Tag names and identifiers are validated before they
+reach a query or a tag change.
 """
 
 from __future__ import annotations
 
 import asyncio
-import codecs
-import json
 import os
 import re
-from dataclasses import dataclass, field
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field, fields
+from typing import Any, TypeVar
 
-MIN_VERSION = (0, 36)  # developed and tested against 0.40
+import mailpack
+from mailpack import CountOf, Mode, Search, Store
+
+T = TypeVar("T")
+
+OPEN_TIMEOUT = 10.0
 READ_TIMEOUT = 60.0
-# A running `notmuch new` or another writer holds the Xapian lock and notmuch
-# then waits for it instead of failing. A short write timeout turns that wait
-# into a clear "database busy" error.
+# Longer than the 10 s the daemon itself waits for its database, so its own answer wins.
 WRITE_TIMEOUT = 15.0
 
 TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.@:/=-]{0,63}$")
 THREAD_RE = re.compile(r"^[0-9a-f]{1,32}$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
-# Bytes Windows-1252 leaves undefined. They decode as Latin-1 instead.
-_CP1252_HOLES = frozenset({0x81, 0x8D, 0x8F, 0x90, 0x9D})
+# mailpack reports these as a plain IoFailure, told apart only by the text. Seen with
+# mailpack 0.2.0-pre.8: check them again when the pinned version changes.
+_LOCKED_TEXTS = ("locked",)
+_CUT_TEXTS = ("os error 104", "os error 32", "failed to fill whole buffer")  # reset, pipe, EOF
 
-
-def _legacy_fallback(exc: UnicodeError) -> tuple[str, int]:
-    if not isinstance(exc, UnicodeDecodeError):
-        raise exc
-    bad = exc.object[exc.start : exc.end]
-    text = "".join(
-        chr(b) if b in _CP1252_HOLES else bytes([b]).decode("cp1252") for b in bad
-    )
-    return text, exc.end
-
-
-codecs.register_error("notmuch-browser-legacy", _legacy_fallback)
-
-
-def decode_output(data: bytes) -> str:
-    """Decode notmuch output as UTF-8, reading stray bytes as Windows-1252.
-
-    notmuch copies a text part through unconverted when it declares no charset
-    (or one notmuch cannot convert), so its JSON can hold raw legacy bytes. Such
-    bytes are all >= 0x80 and therefore sit inside JSON strings, never in the
-    structure. Valid UTF-8 is unchanged.
-
-    Known limit: a Message-ID holding non-UTF-8 bytes decodes to Windows-1252
-    text and no longer matches when sent back as `id:"..."`, so the routes that
-    look that message up again return 404.
-    """
-    return data.decode("utf-8", "notmuch-browser-legacy")
+UNCERTAIN = " The change may still be applied: reload to see the current tags."
 
 
 class NotmuchError(Exception):
-    """A notmuch command failed."""
+    """The mail index refused or failed a request."""
 
 
 class DatabaseBusy(NotmuchError):
-    """The notmuch database is locked by another process."""
+    """The mailpackfs daemon is away, stuck or busy. Trying again later can work."""
 
 
 class BadQuery(NotmuchError):
@@ -100,104 +81,203 @@ def tag_query(tag: str) -> str:
     return "tag:" + quote_term(tag)
 
 
+def _no_daemon() -> str:
+    where = os.environ.get("XDG_RUNTIME_DIR") or "the store, as XDG_RUNTIME_DIR is not set"
+    return (
+        "The mailpackfs daemon of this store is not running. Start it with "
+        f"`systemctl --user start mailpackfs`. (Its socket was looked for in {where}.)"
+    )
+
+
+def _translate(exc: Exception, write: bool) -> NotmuchError:
+    """The error of this module for one of the library's."""
+    text = str(exc)
+    if isinstance(exc, (mailpack.Invalid, UnicodeEncodeError)):
+        return BadQuery(text)
+    if isinstance(exc, mailpack.DaemonUnavailable):
+        return DatabaseBusy(_no_daemon())
+    if isinstance(exc, mailpack.InUse):
+        return DatabaseBusy(text)
+    if isinstance(exc, mailpack.IoFailure):
+        if any(t in text for t in _CUT_TEXTS):
+            return DatabaseBusy(
+                "The mailpackfs daemon stopped during the request." + (UNCERTAIN if write else "")
+            )
+        if any(t in text for t in _LOCKED_TEXTS):
+            return DatabaseBusy(text)
+    return NotmuchError(text)
+
+
+# ------------------------------------------------- the library's results as notmuch JSON
+
+
+def _headers(headers: mailpack.Headers) -> dict[str, str]:
+    named = {
+        "Subject": headers.subject,
+        "From": headers.from_,
+        "To": headers.to,
+        "Cc": headers.cc,
+        "Bcc": headers.bcc,
+        "Reply-To": headers.reply_to,
+        "Date": headers.date,
+    }
+    return {name: value for name, value in named.items() if value is not None}
+
+
+def _part(part: mailpack.Part | mailpack.EmbeddedMessage) -> dict[str, Any]:
+    if isinstance(part, mailpack.EmbeddedMessage):
+        return {"headers": _headers(part.headers), "body": [_part(p) for p in part.body]}
+    out = {f.name.replace("_", "-"): getattr(part, f.name) for f in fields(part)}
+    if isinstance(part.content, list):
+        out["content"] = [_part(p) for p in part.content]
+    return {name: value for name, value in out.items() if value is not None}
+
+
+def _message(message: mailpack.Message) -> dict[str, Any]:
+    out = {
+        "id": message.id,
+        "match": message.matched,
+        "excluded": message.excluded,
+        "filename": message.filename,
+        "timestamp": message.timestamp,
+        "date_relative": message.date_relative,
+        "tags": message.tags,
+        "duplicate": message.duplicate,
+        "headers": _headers(message.headers),
+    }
+    if message.body is not None:
+        out["body"] = [_part(p) for p in message.body]
+    return out
+
+
+def _node(node: mailpack.ThreadNode) -> list:
+    message = None if node.message is None else _message(node.message)
+    return [message, [_node(reply) for reply in node.replies]]
+
+
+def _summary(row: mailpack.ThreadSummary) -> dict[str, Any]:
+    return {**{f.name: getattr(row, f.name) for f in fields(row)}, "query": list(row.query)}
+
+
 @dataclass
 class Notmuch:
+    """`store` and `config` (the notmuch configuration the store was indexed with) default
+    to those of this user. A `store` of its own needs its `config`."""
+
+    store: str | None = None
     config: str | None = None
-    binary: str = "notmuch"
     read_timeout: float = READ_TIMEOUT
     write_timeout: float = WRITE_TIMEOUT
-    # Reads run up to 8 at once: measured, a page of 50 shows took 0.272 s with 1 slot,
-    # 0.077 s with 4 and 0.060 s with 8, with no gain above. Writes have their own single
-    # slot, so a tag edit never waits behind a burst of reads such as the tag counts, and
-    # two writes never race for the database lock.
-    max_processes: int = 8
+    # Writes have their own single slot, so a tag edit never waits behind a burst of reads
+    # such as the tag counts.
+    max_reads: int = 8
     _sem: asyncio.Semaphore = field(init=False, repr=False)
     _write_sem: asyncio.Semaphore = field(init=False, repr=False)
+    _index: Search | None = field(default=None, init=False, repr=False)
+    _opening: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self._sem = asyncio.Semaphore(self.max_processes)
+        self._sem = asyncio.Semaphore(self.max_reads)
         self._write_sem = asyncio.Semaphore(1)
 
     # ------------------------------------------------------------------ core
 
-    def _env(self) -> dict[str, str]:
-        env = dict(os.environ)
-        if self.config:
-            env["NOTMUCH_CONFIG"] = self.config
-        return env
-
-    async def _run(
-        self,
-        *args: str,
-        stdin: bytes | None = None,
-        timeout: float | None = None,
-        write: bool = False,
-    ) -> bytes:
-        timeout = self.read_timeout if timeout is None else timeout
-        async with self._write_sem if write else self._sem:
-            proc = await asyncio.create_subprocess_exec(
-                self.binary,
-                *args,
-                stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=self._env(),
-            )
-            try:
-                out, err = await asyncio.wait_for(proc.communicate(stdin), timeout)
-            except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
-                raise DatabaseBusy(
-                    "notmuch did not answer in time; the database may be locked by "
-                    "another process such as `notmuch new`"
-                ) from None
-        if proc.returncode != 0:
-            message = err.decode("utf-8", "replace").strip() or f"exit status {proc.returncode}"
-            lowered = message.lower()
-            if "lock" in lowered:
-                raise DatabaseBusy(message)
-            if "parsing query" in lowered:
-                raise BadQuery(message)
-            raise NotmuchError(message)
-        return out
-
-    async def _json(self, *args: str, timeout: float | None = None):
-        out = await self._run(*args, timeout=timeout)
+    async def open(self, timeout: float = OPEN_TIMEOUT) -> None:
+        """Reach the index now, to report a setup problem before serving anything. Opening
+        alone does not find a wrong notmuch configuration: the first real call does."""
         try:
-            return json.loads(decode_output(out)) if out.strip() else []
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            raise NotmuchError(f"unexpected notmuch output: {exc}") from exc
+            await self._call(lambda index: index.revision(), timeout=timeout)
+        except BadQuery as exc:
+            raise NotmuchError(str(exc)) from exc
 
-    # ---------------------------------------------------------------- version
+    def close(self) -> None:
+        # Without the lock: a thread stuck in opening must not hold up the exit.
+        index, self._index = self._index, None
+        if index is not None:
+            index.close()
 
-    async def version(self) -> tuple[int, ...]:
-        out = (await self._run("--version")).decode().strip()
-        match = re.search(r"(\d+)\.(\d+)", out)
-        if not match:
-            raise NotmuchError(f"cannot read the notmuch version from {out!r}")
-        return int(match.group(1)), int(match.group(2))
+    def _opened(self) -> Search:
+        """The index handle, opened at the first use. It outlives restarts of the daemon."""
+        with self._opening:
+            if self._index is None:
+                with Store.open(self.store) if self.store else Store.open_default() as store:
+                    if store.mode is not Mode.CLIENT:
+                        raise mailpack.DaemonUnavailable("the store opened directly")
+                    # No mount points: the daemon uses its own.
+                    self._index = store.search(self.config, {}) if self.config else store.search()
+            return self._index
 
-    async def check_version(self) -> tuple[int, ...]:
-        found = await self.version()
-        if found < MIN_VERSION:
-            need = ".".join(map(str, MIN_VERSION))
-            have = ".".join(map(str, found))
-            raise NotmuchError(f"notmuch {have} is too old, {need} or newer is required")
-        return found
+    def _forget(self, index: Search) -> None:
+        with self._opening:
+            if self._index is index:
+                self._index = None
+        index.close()
+
+    async def _call(
+        self, fn: Callable[[Search], T], *, timeout: float | None = None, write: bool = False
+    ) -> T:
+        """Run `fn` on the index in a thread, for at most `timeout` seconds, the wait for a
+        slot included.
+
+        A library call cannot be interrupted. When it takes too long the request gives up,
+        but the slot stays taken until the call returns, so a stuck daemon cannot pile up
+        threads. They are daemon threads, which do not hold up Ctrl+C as an executor's would.
+        """
+        if timeout is None:
+            timeout = self.write_timeout if write else self.read_timeout
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        slots = self._write_sem if write else self._sem
+        try:
+            await asyncio.wait_for(slots.acquire(), timeout)
+        except TimeoutError:
+            text = "The mailpackfs daemon is still busy with earlier requests."
+            raise DatabaseBusy(text + (" Nothing was changed." if write else "")) from None
+        answer: asyncio.Future[T] = loop.create_future()
+
+        def settle(value: Any, exc: BaseException | None) -> None:
+            slots.release()
+            if answer.done():
+                return
+            if exc is None:
+                answer.set_result(value)
+            else:
+                answer.set_exception(exc)
+
+        def work() -> None:
+            value, error = None, None
+            try:
+                index = self._opened()
+                try:
+                    value = fn(index)
+                except mailpack.InternalError:
+                    self._forget(index)  # mailpack.h: do not use the handle again
+                    raise
+            except BaseException as exc:
+                error = exc
+            try:
+                loop.call_soon_threadsafe(settle, value, error)
+            except RuntimeError:
+                pass  # the loop has closed, and its slots with it
+
+        try:
+            threading.Thread(target=work, name="mailpack", daemon=True).start()
+        except RuntimeError:
+            slots.release()
+            raise
+        try:
+            return await asyncio.wait_for(answer, deadline - loop.time())
+        except TimeoutError:
+            text = "The mailpackfs daemon did not answer in time."
+            raise DatabaseBusy(text + (UNCERTAIN if write else "")) from None
+        except (mailpack.MailpackError, UnicodeEncodeError) as exc:
+            raise _translate(exc, write) from exc
 
     # ------------------------------------------------------------------ reads
 
     async def search(self, query: str, offset: int = 0, limit: int = 50) -> list[dict]:
-        return await self._json(
-            "search",
-            "--format=json",
-            "--output=summary",
-            "--sort=newest-first",
-            f"--offset={int(offset)}",
-            f"--limit={int(limit)}",
-            "--",
-            query,
+        return await self._call(
+            lambda index: [_summary(r) for r in index.summaries(query, offset=offset, limit=limit)]
         )
 
     async def summary(self, query: str, sort: str, limit: int | None = None) -> list[dict]:
@@ -206,32 +286,36 @@ class Notmuch:
         lists the ids of the matching, then the other, messages of the thread."""
         if sort not in ("newest-first", "oldest-first"):
             raise BadQuery("sort must be newest-first or oldest-first")
-        args = ["search", "--format=json", "--output=summary", f"--sort={sort}"]
-        if limit is not None:
-            args.append(f"--limit={int(limit)}")
-        return await self._json(*args, "--", query)
+        oldest = sort == "oldest-first"
+        return await self._call(
+            lambda index: [
+                _summary(r) for r in index.summaries(query, oldest_first=oldest, limit=limit)
+            ]
+        )
+
+    async def _show(self, query: str, entire_thread: bool = True) -> list:
+        return await self._call(
+            lambda index: [
+                [_node(node) for node in thread]
+                for thread in index.show(query, entire_thread=entire_thread, include_html=True)
+            ]
+        )
 
     async def show_threads(self, thread_ids: list[str]) -> list:
-        """The nested `show` JSON of several whole threads in one process. The output says
+        """The nested `show` structure of several whole threads in one call. The answer says
         nothing about which thread is which: map it back by message id."""
         if not thread_ids:
             return []
-        query = " or ".join(thread_query(t) for t in thread_ids)
-        return await self._json(
-            "show", "--format=json", "--entire-thread=true", "--include-html", "--", query
-        )
+        return await self._show(" or ".join(thread_query(t) for t in thread_ids))
 
     async def count(self, query: str, unit: str = "messages") -> int:
         if unit not in ("messages", "threads"):
             raise BadQuery("unit must be messages or threads")
-        args = ["count"]
-        if unit == "threads":
-            args.append("--output=threads")
-        out = await self._run(*args, "--", query)
-        return int(out.strip() or 0)
+        of = CountOf.THREADS if unit == "threads" else CountOf.MESSAGES
+        return await self._call(lambda index: index.count(query, of))
 
     async def tags(self) -> list[str]:
-        return await self._json("search", "--format=json", "--output=tags", "--", "*")
+        return await self._call(lambda index: index.tags())
 
     async def unread_counts(self, tags: list[str]) -> dict[str, int]:
         async def one(tag: str) -> tuple[str, int]:
@@ -241,28 +325,14 @@ class Notmuch:
         return dict(await asyncio.gather(*(one(t) for t in tags)))
 
     async def show_thread(self, thread_id: str) -> list:
-        """Return the nested notmuch JSON of a whole thread, HTML parts included."""
-        data = await self._json(
-            "show",
-            "--format=json",
-            "--entire-thread=true",
-            "--include-html",
-            "--",
-            thread_query(thread_id),
-        )
+        """The nested `show` structure of a whole thread, HTML parts included."""
+        data = await self._show(thread_query(thread_id))
         if not data:
             raise NotFound("no such thread")
         return data
 
     async def show_message(self, message_id: str) -> dict:
-        data = await self._json(
-            "show",
-            "--format=json",
-            "--entire-thread=false",
-            "--include-html",
-            "--",
-            message_query(message_id),
-        )
+        data = await self._show(message_query(message_id), entire_thread=False)
         for msg in iter_messages(data):
             return msg
         raise NotFound("no such message")
@@ -270,14 +340,16 @@ class Notmuch:
     async def get_part(self, message_id: str, part: int) -> bytes:
         if not isinstance(part, int) or part < 1:
             raise BadQuery("invalid part number")
-        return await self._run(
-            "show", "--format=raw", f"--part={part}", "--", message_query(message_id)
-        )
+        query = message_query(message_id)
+        data = await self._call(lambda index: index.raw(query, part))
+        if data is None:
+            raise NotFound("no such part")
+        return data
 
     # ----------------------------------------------------------------- writes
 
     async def _message_ids(self, query: str) -> list[str]:
-        return await self._json("search", "--format=json", "--output=messages", "--", query)
+        return await self._call(lambda index: index.message_ids(query))
 
     async def apply_tag_changes(
         self, scope: str, add: list[str], remove: list[str]
@@ -307,27 +379,19 @@ class Notmuch:
         return changed
 
     async def tag_batch(self, entries: list[dict]) -> None:
-        """Apply `{id, add, remove}` entries with a single `notmuch tag --batch`."""
-        lines = []
+        """Apply `{id, add, remove}` entries with a single `Search.tag`."""
+        changes = []
         for entry in entries:
             ops = [f"+{validate_tag(t)}" for t in entry.get("add", [])]
             ops += [f"-{validate_tag(t)}" for t in entry.get("remove", [])]
-            if not ops:
-                continue
-            lines.append(" ".join(ops) + " -- " + message_query(entry["id"]))
-        if not lines:
-            return
-        await self._run(
-            "tag",
-            "--batch",
-            stdin=("\n".join(lines) + "\n").encode(),
-            timeout=self.write_timeout,
-            write=True,
-        )
+            if ops:
+                changes.append((message_query(entry["id"]), ops))
+        if changes:
+            await self._call(lambda index: index.tag(changes), write=True)
 
 
 def iter_messages(node):
-    """Yield every message dict in the nested `notmuch show` structure."""
+    """Yield every message dict in the nested `show` structure."""
     if isinstance(node, dict):
         if "id" in node and "headers" in node:
             yield node

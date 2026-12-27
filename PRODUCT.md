@@ -8,15 +8,15 @@ web
 
 ## Stack
 
-Fixed by the project plan, not delegated: Python (aiohttp) REST API over the `notmuch` CLI, vanilla JavaScript and CSS bundled by webpack 5, no UI framework, no external font host. The compiled bundle ships inside a Python wheel installed with `uv tool install notmuch-browser`.
+Fixed by the project plan, not delegated: Python (aiohttp) REST API over the `mailpack` library, vanilla JavaScript and CSS bundled by webpack 5, no UI framework, no external font host. The compiled bundle ships inside a Python wheel installed with `uv tool install`.
 
 ## Users
 
-Primary: the author, a researcher with a very large notmuch database (147k messages, about 91k threads, 22 tags) who mostly goes back into the archive to find and read old mail, and occasionally tags. Secondary: colleagues and other notmuch users who install the package from PyPI. They already know notmuch's words (thread, tag, query) and may know notmuch-emacs, alot or Gmail-style web mail. Desktop on a large monitor is the main device. A phone through an SSH tunnel is an occasional second one.
+Primary: the author, a researcher with a very large notmuch database (147k messages, about 91k threads, 22 tags) who mostly goes back into the archive to find and read old mail, and occasionally tags. Secondary: colleagues who use mailpackfs. They already know notmuch's words (thread, tag, query) and may know notmuch-emacs, alot or Gmail-style web mail. Desktop on a large monitor is the main device. A phone through an SSH tunnel is an occasional second one.
 
 ## Product Purpose
 
-A small local web UI over an existing notmuch database. It lets a user search with notmuch's own query syntax, browse tags, scan thread lists, read messages safely, and edit tags. Success means a known message is found and read in seconds, nothing is ever lost or sent, and every tag change can be undone.
+A small local web UI over the notmuch index of an existing mailpackfs store. It lets a user search with notmuch's own query syntax, browse tags, scan thread lists, read messages safely, and edit tags. Success means a known message is found and read in seconds, nothing is ever lost or sent, and every tag change can be undone.
 
 ## Positioning
 
@@ -24,7 +24,7 @@ It is a thin window onto the user's own notmuch index, not a mail client. It nev
 
 ## Operating Context
 
-Local server on 127.0.0.1, started from a terminal with `notmuch-browser`. The database is a Maildir indexed by notmuch 0.40 with `maildir.synchronize_flags=true`, so tagging unread, flagged, replied, draft or passed renames Maildir files. Another process (`notmuch new`, an IMAP sync tool) can hold the database write lock, so a tag edit can fail with a busy error and must say so. Counting every tag on the real database costs about 7.5 s, so counts load lazily.
+Local server on 127.0.0.1, started from a terminal with `notmuch-browser`. The mail is in a mailpackfs store, indexed with `maildir.synchronize_flags=true`, so tagging unread, flagged, replied, draft or passed renames Maildir files. The mailpackfs daemon must run. It can stop or hang, so a request can fail with a busy error and must say so, and say when a tag edit may still land. Tag counts load lazily.
 
 ## Capabilities and Constraints
 

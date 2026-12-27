@@ -1,4 +1,4 @@
-"""The aiohttp application: a small REST API over notmuch plus the bundled UI."""
+"""The aiohttp application: a small REST API over the mail index plus the bundled UI."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import asyncio
 import json
 import re
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from importlib import resources
 from pathlib import Path
 from urllib.parse import quote
@@ -155,8 +157,13 @@ def tag_list(body: dict, key: str) -> list[str]:
     return value
 
 
-def invalidate_counts(app: web.Application) -> None:
-    app[COUNTS].clear()
+@contextmanager
+def counts_changing(app: web.Application) -> Iterator[None]:
+    """Forget the cached tag counts after a write, a failed one too: it may land later."""
+    try:
+        yield
+    finally:
+        app[COUNTS].clear()
 
 
 # ------------------------------------------------------------------- handlers
@@ -256,19 +263,21 @@ def changed_payload(changed: dict) -> web.Response:
 
 async def api_thread_tags(request: web.Request) -> web.Response:
     body = await read_json(request)
-    changed = await request.app[NM].apply_tag_changes(
-        thread_query(request.match_info["id"]), tag_list(body, "add"), tag_list(body, "remove")
-    )
-    invalidate_counts(request.app)
+    add, remove = tag_list(body, "add"), tag_list(body, "remove")
+    with counts_changing(request.app):
+        changed = await request.app[NM].apply_tag_changes(
+            thread_query(request.match_info["id"]), add, remove
+        )
     return changed_payload(changed)
 
 
 async def api_message_tags(request: web.Request) -> web.Response:
     body = await read_json(request)
-    changed = await request.app[NM].apply_tag_changes(
-        message_query(request.match_info["id"]), tag_list(body, "add"), tag_list(body, "remove")
-    )
-    invalidate_counts(request.app)
+    add, remove = tag_list(body, "add"), tag_list(body, "remove")
+    with counts_changing(request.app):
+        changed = await request.app[NM].apply_tag_changes(
+            message_query(request.match_info["id"]), add, remove
+        )
     return changed_payload(changed)
 
 
@@ -284,8 +293,8 @@ async def api_messages_tags(request: web.Request) -> web.Response:
         entries.append(
             {"id": change["id"], "add": tag_list(change, "add"), "remove": tag_list(change, "remove")}
         )
-    await request.app[NM].tag_batch(entries)
-    invalidate_counts(request.app)
+    with counts_changing(request.app):
+        await request.app[NM].tag_batch(entries)
     return web.json_response({"applied": len(entries)})
 
 

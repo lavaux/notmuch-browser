@@ -1,19 +1,21 @@
-"""Throwaway notmuch database for the tests. The real database is never touched."""
+"""Throwaway mailpack store for the tests. The real store is never touched."""
 
 from __future__ import annotations
 
 import base64
-import os
 import subprocess
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
 from email.message import EmailMessage
 from email.utils import format_datetime
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import mailpack
 import pytest
 
 from notmuch_browser.notmuch import Notmuch
+
+from scratch_store import CLEARED, ScratchStore, isolated
 
 # A 1x1 transparent PNG.
 PNG = base64.b64decode(
@@ -35,19 +37,14 @@ HOSTILE_HTML = """\
 """
 
 
-@dataclass
-class Corpus:
-    root: Path
-    config: Path
-    mail: Path
+def pytest_report_header() -> str:
+    daemon = subprocess.run(["mailpackfs", "--version"], capture_output=True, text=True).stdout
+    return f"mailpack library {mailpack.library_version()}, daemon {daemon.strip()}"
 
-    def env(self) -> dict[str, str]:
-        return {**os.environ, "NOTMUCH_CONFIG": str(self.config)}
 
+class Corpus(ScratchStore):
     def cli(self, *args: str) -> str:
-        return subprocess.run(
-            ["notmuch", *args], env=self.env(), check=True, capture_output=True, text=True
-        ).stdout
+        return self.notmuch(*args)
 
     def thread_of(self, message_id: str) -> str:
         out = self.cli("search", "--output=threads", "--", f'id:"{message_id}"')
@@ -56,6 +53,10 @@ class Corpus:
     def tags_of(self, message_id: str) -> list[str]:
         out = self.cli("search", "--output=tags", "--", f'id:"{message_id}"')
         return out.split()
+
+    def files_of(self, message_id: str) -> list[str]:
+        out = self.cli("search", "--output=files", "--", f'id:"{message_id}"')
+        return [Path(line).name for line in out.splitlines()]
 
 
 def _base(msg_id: str, subject: str, n: int, sender="alice@example.org", reply_to=None):
@@ -136,33 +137,51 @@ def build_messages() -> list[tuple[EmailMessage, str]]:
     return out
 
 
-@pytest.fixture
-def corpus(tmp_path: Path) -> Corpus:
-    mail = tmp_path / "mail"
-    for sub in ("cur", "new", "tmp"):
-        (mail / sub).mkdir(parents=True)
-    for n, (msg, flags) in enumerate(build_messages()):
-        (mail / "cur" / f"{1700000000 + n}.{n}.test:2,{flags}").write_bytes(msg.as_bytes())
-    config = tmp_path / "notmuch-config"
-    config.write_text(
-        f"[database]\npath={mail}\n\n[user]\nname=Test\nprimary_email=me@example.org\n\n"
-        "[new]\ntags=unread;inbox\n\n[maildir]\nsynchronize_flags=true\n"
-    )
-    c = Corpus(root=tmp_path, config=config, mail=mail)
-    c.cli("new")
-    # `mixed1` starts flagged, the others do not.
-    c.cli("tag", "+flagged", "--", 'id:"mixed1@test"')
-    return c
+def message_files() -> dict[str, bytes]:
+    """The messages of `build_messages()` by their path under the mail root."""
+    return {
+        f"cur/{1700000000 + n}.{n}.test:2,{flags}": msg.as_bytes()
+        for n, (msg, flags) in enumerate(build_messages())
+    }
+
+
+@pytest.fixture(autouse=True)
+def never_the_real_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The library in this process finds no store, daemon or configuration of this user."""
+    for name in CLEARED:
+        monkeypatch.delenv(name, raising=False)
+    for name, value in isolated(tmp_path, tmp_path).items():
+        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture
-def nm(corpus: Corpus) -> Notmuch:
-    return Notmuch(config=str(corpus.config), write_timeout=3.0)
+def corpus(
+    tmp_path: Path, never_the_real_store: None, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Corpus]:
+    c = Corpus(tmp_path)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(c.runtime))
+    try:
+        c.create()
+        c.put(message_files())
+        c.start()
+        with c.opened() as store:
+            assert store.mode is mailpack.Mode.CLIENT
+        # `mixed1` starts flagged, the others do not.
+        c.cli("tag", "+flagged", "--", 'id:"mixed1@test"')
+        yield c
+    finally:
+        c.close()
+
+
+@pytest.fixture
+def nm(corpus: Corpus) -> Iterator[Notmuch]:
+    nm = Notmuch(store=str(corpus.store), config=str(corpus.config), write_timeout=3.0)
+    yield nm
+    nm.close()
 
 
 # A multipart message whose text parts declare no charset and carry raw Latin-1
-# and Windows-1252 bytes. notmuch passes such bodies through unconverted, so its
-# JSON output is not valid UTF-8. Kept out of `build_messages()` so the corpus
+# and Windows-1252 bytes. They must reach the UI as text. Kept out of `build_messages()` so the corpus
 # counts stay fixed.
 RAW_8BIT = (
     b"From: Sender <alice@example.org>\r\n"
@@ -190,8 +209,7 @@ RAW_8BIT = (
 @pytest.fixture
 def raw8bit(corpus: Corpus) -> str:
     """Add the RAW_8BIT message as read mail and return its thread id."""
-    (corpus.mail / "cur" / "1800000000.raw8bit.test:2,S").write_bytes(RAW_8BIT)
-    corpus.cli("new")
+    corpus.put({"cur/1800000000.raw8bit.test:2,S": RAW_8BIT})
     return corpus.thread_of("raw8bit@test")
 
 
@@ -265,16 +283,17 @@ def build_slack_messages() -> list[tuple[str, EmailMessage, list[str]]]:
     return out
 
 
-def add_slack(mail: Path, cli) -> None:
-    """Deliver the Slack messages under mail/Slack/acme/<channel>/ and tag them."""
+def add_slack(store: ScratchStore) -> None:
+    """Deliver the Slack messages under Slack/acme/<channel>/ and tag them."""
+    cli: Callable[..., str] = store.notmuch
     messages = build_slack_messages()
     channels = sorted({channel for channel, _msg, _ops in messages})
-    for n, (channel, msg, _ops) in enumerate(messages):
-        folder = mail / "Slack" / "acme" / channel
-        for sub in ("cur", "new", "tmp"):
-            (folder / sub).mkdir(parents=True, exist_ok=True)
-        (folder / "new" / f"slack-{n}").write_bytes(msg.as_bytes())
-    cli("new")
+    store.put(
+        {
+            f"Slack/acme/{channel}/new/slack-{n}": msg.as_bytes()
+            for n, (channel, msg, _ops) in enumerate(messages)
+        }
+    )
     # One call per channel rather than one per message: the fixture has dozens.
     for channel in channels:
         tags = ["slack", "slack/acme", f"slack/acme/{channel}"]
@@ -288,5 +307,5 @@ def add_slack(mail: Path, cli) -> None:
 @pytest.fixture
 def slack(corpus: Corpus) -> Corpus:
     """The corpus plus the Slack messages."""
-    add_slack(corpus.mail, corpus.cli)
+    add_slack(corpus)
     return corpus

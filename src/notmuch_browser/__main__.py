@@ -83,8 +83,6 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         print(f"error: cannot listen on {HOST}:{args.port}: {exc.strerror}", file=sys.stderr)
         return 1
-    finally:
-        nm.close()
     return 0
 
 

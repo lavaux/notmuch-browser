@@ -19,13 +19,13 @@ Local web UI over the notmuch index of a mailpackfs store, read through the `mai
 
 - Never start the `notmuch` command. `notmuch.py` is the only module that opens the store. Tag names and ids are validated there before they reach a query or a tag change.
 - Use the store in client mode only, through the running daemon. A store opened directly is locked, and the daemon and its mounts stay down.
-- `mailpack` is pinned by a git tag in `pyproject.toml`. Keep it at the daemon's version. After a bump, check the error texts matched in `notmuch.py` and the `--with` line of the README.
+- `mailpack` is pinned by a git tag in `pyproject.toml`. Keep it at the daemon's version. A bump also changes the `--with` line of the README.
 - The only write path is `Search.tag`. Never call `Search.sync`. Do not add indexing, sending or deleting.
 - The server binds 127.0.0.1 only. Keep the Host, Origin and content type checks in `app.py`. `tests/test_app.py` has the cases that must stay red when a check is removed.
 - HTML mail is hostile input. Sanitise with nh3 (`render.py`), serve it as its own document with an explicit CSP, show it in `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox">` with no scripts and no same-origin.
 - In `web/src` never put untrusted strings through `innerHTML`. Use `h()` from `dom.js` (text nodes and `setAttribute`). `Element.append` turns arrays and `null` into text, so use the `append` helper from `dom.js` for those.
 - Under `prefers-reduced-motion` the reset leaves a 0.01ms transition, so a style read right after a change can be stale for a frame. Tests wait for the value.
-- A library call cannot be interrupted. When the daemon is away or stuck the adapter raises `DatabaseBusy` (HTTP 503), and a write that had started may still land: the message must say so.
+- Every call has a timeout, set when it opens the store. When the daemon is away, stuck or busy the adapter raises `DatabaseBusy` (HTTP 503). The daemon still finishes a request the app gave up on, so a write that had started may still land, and the message must say so. One that never started says that nothing was changed.
 - Tag counts load lazily and are cached for 30 s. Counting 8 tags took 0.06 s on a 112k-thread store (it took 7 s with the notmuch command).
 - Playwright is pinned to 1.62.0 to match the cached Chromium. Bumping it needs `npx playwright install chromium`.
 - No em dashes in prose, docs or commit messages.

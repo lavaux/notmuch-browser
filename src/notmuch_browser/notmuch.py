@@ -1,9 +1,9 @@
 """The notmuch index of a mailpack store, through the `mailpack` library.
 
-The library runs in this process and asks the mailpackfs daemon, one connection per call.
-The store is never held open directly: that would take its lock, and the daemon could not
-start. The only write is `Search.tag`. Tag names and identifiers are validated before they
-reach a query or a tag change.
+The library runs in this process and asks the mailpackfs daemon. The store is never opened
+directly: that would take its lock, and the daemon could not start. The only write is
+`Search.tag`. Tag names and identifiers are validated before they reach a query or a tag
+change.
 """
 
 from __future__ import annotations
@@ -17,25 +17,22 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Any, TypeVar
 
 import mailpack
-from mailpack import CountOf, Mode, Search, Store
+from mailpack import CountOf, Search, Store
 
 T = TypeVar("T")
 
 OPEN_TIMEOUT = 10.0
 READ_TIMEOUT = 60.0
-# Longer than the 10 s the daemon itself waits for its database, so its own answer wins.
+# Longer than the 10 s the daemon itself waits for its database, so that its own answer
+# arrives. Behind writes that were given up on, which the daemon still finishes, it may not.
 WRITE_TIMEOUT = 15.0
 
 TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.@:/=-]{0,63}$")
 THREAD_RE = re.compile(r"^[0-9a-f]{1,32}$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
-# mailpack reports these as a plain IoFailure, told apart only by the text. Seen with
-# mailpack 0.2.0-pre.8: check them again when the pinned version changes.
-_LOCKED_TEXT = "locked"
-_CUT_TEXTS = ("os error 104", "os error 32", "failed to fill whole buffer")  # reset, pipe, EOF
-
 UNCERTAIN = " The change may still be applied: reload to see the current tags."
+UNCHANGED = " Nothing was changed."
 
 
 class NotmuchError(Exception):
@@ -89,21 +86,50 @@ def _no_daemon() -> str:
     )
 
 
-def _translate(exc: Exception, write: bool) -> NotmuchError:
-    """The error of this module for one of the library's."""
-    text = str(exc)
+def _translate(exc: Exception, write: bool, started: bool) -> NotmuchError:
+    """The error of this module for one of the library's. `started`: the index was open, so
+    a write may have reached the daemon."""
+    outcome = "" if not write else UNCERTAIN if started else UNCHANGED
     if isinstance(exc, (mailpack.Invalid, UnicodeEncodeError)):
-        return BadQuery(text)
+        return BadQuery(str(exc))
     if isinstance(exc, mailpack.DaemonUnavailable):
-        return DatabaseBusy(_no_daemon())
-    io_failure = isinstance(exc, mailpack.IoFailure)
-    if io_failure and any(t in text for t in _CUT_TEXTS):
-        return DatabaseBusy(
-            "The mailpackfs daemon stopped during the request." + (UNCERTAIN if write else "")
-        )
-    if isinstance(exc, mailpack.InUse) or (io_failure and _LOCKED_TEXT in text):
-        return DatabaseBusy(text)
-    return NotmuchError(text)
+        return DatabaseBusy(_no_daemon() + (UNCHANGED if write else ""))
+    if isinstance(exc, mailpack.ConnectionLost):
+        return DatabaseBusy("The mailpackfs daemon stopped during the request." + outcome)
+    if isinstance(exc, mailpack.Timeout):
+        return DatabaseBusy("The mailpackfs daemon did not answer in time." + outcome)
+    if isinstance(exc, (mailpack.Busy, mailpack.InUse)):
+        return DatabaseBusy(str(exc))
+    return NotmuchError(str(exc))
+
+
+async def _in_thread(fn: Callable[[], T]) -> T:
+    """Run `fn` in a daemon thread. `asyncio.to_thread` would do, but Python waits for its
+    threads at exit, so a stuck mailpackfs daemon would hold up Ctrl+C."""
+    loop = asyncio.get_running_loop()
+    answer: asyncio.Future[T] = loop.create_future()
+
+    def settle(value: Any, exc: BaseException | None) -> None:
+        if answer.done():
+            return  # cancelled
+        if exc is None:
+            answer.set_result(value)
+        else:
+            answer.set_exception(exc)
+
+    def work() -> None:
+        value, error = None, None
+        try:
+            value = fn()
+        except BaseException as exc:
+            error = exc
+        try:
+            loop.call_soon_threadsafe(settle, value, error)
+        except RuntimeError:
+            pass  # the loop has closed
+
+    threading.Thread(target=work, name="mailpack", daemon=True).start()
+    return await answer
 
 
 # ------------------------------------------------- the library's results as notmuch JSON
@@ -171,7 +197,6 @@ class Notmuch:
     max_reads: int = 8
     _sem: asyncio.Semaphore = field(init=False, repr=False)
     _write_sem: asyncio.Semaphore = field(init=False, repr=False)
-    _index: Search | None = field(default=None, init=False, repr=False)
     _opening: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -185,88 +210,52 @@ class Notmuch:
         alone does not find a wrong notmuch configuration: the first real call does."""
         await self._call(lambda index: index.revision(), timeout=timeout)
 
-    def close(self) -> None:
-        # Without the lock: a thread stuck in opening must not hold up the exit.
-        index, self._index = self._index, None
-        if index is not None:
-            index.close()
+    def _open_store(self, timeout: float) -> Store:
+        if self.store is None:
+            return Store.open_default(client_only=True, timeout=timeout)
+        # Given a directory, the library reads the store's uuid with SQLite, and the 3.51.1 in
+        # mailpack 0.2.0-pre.9 can deadlock when several threads do that (fixed in 3.51.2).
+        if not self._opening.acquire(timeout=timeout):
+            raise mailpack.Timeout("the store is still being opened")
+        try:
+            return Store.open(self.store, client_only=True, timeout=timeout)
+        finally:
+            self._opening.release()
 
-    def _opened(self) -> Search:
-        """The index handle, opened at the first use. It outlives restarts of the daemon."""
-        with self._opening:
-            if self._index is None:
-                with Store.open(self.store) if self.store else Store.open_default() as store:
-                    if store.mode is not Mode.CLIENT:
-                        raise mailpack.DaemonUnavailable("the store opened directly")
-                    # No mount points: the daemon uses its own.
-                    self._index = store.search(self.config, {}) if self.config else store.search()
-            return self._index
-
-    def _forget(self, index: Search) -> None:
-        with self._opening:
-            if self._index is index:
-                self._index = None
-        index.close()
+    def _run(self, fn: Callable[[Search], T], timeout: float, write: bool) -> T:
+        """Open the index, run `fn` on it and close it. Nothing is kept between calls: opening
+        costs well under a millisecond, and only it can set the timeout."""
+        started = False
+        try:
+            with self._open_store(timeout) as store:
+                # No mount points: the daemon uses its own.
+                with store.search(self.config, {}) if self.config else store.search() as index:
+                    started = True
+                    return fn(index)
+        except (mailpack.MailpackError, UnicodeEncodeError) as exc:
+            raise _translate(exc, write, started) from exc
 
     async def _call(
         self, fn: Callable[[Search], T], *, timeout: float | None = None, write: bool = False
     ) -> T:
-        """Run `fn` on the index in a thread, for at most `timeout` seconds, the wait for a
-        slot included.
+        """Run `fn` on the index in a thread, once a slot is free. `timeout` limits the wait
+        for the slot, then each step of the call.
 
-        A library call cannot be interrupted. When it takes too long the request gives up,
-        but the slot stays taken until the call returns, so a stuck daemon cannot pile up
-        threads. They are daemon threads, which do not hold up Ctrl+C as an executor's would.
+        The daemon still finishes a request that was given up on: the slots bound the calls
+        that wait for an answer, not its work.
         """
         if timeout is None:
             timeout = self.write_timeout if write else self.read_timeout
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout
         slots = self._write_sem if write else self._sem
         try:
             await asyncio.wait_for(slots.acquire(), timeout)
         except TimeoutError:
             text = "The mailpackfs daemon is still busy with earlier requests."
-            raise DatabaseBusy(text + (" Nothing was changed." if write else "")) from None
-        answer: asyncio.Future[T] = loop.create_future()
-
-        def settle(value: Any, exc: BaseException | None) -> None:
-            slots.release()
-            if answer.done():
-                return
-            if exc is None:
-                answer.set_result(value)
-            else:
-                answer.set_exception(exc)
-
-        def work() -> None:
-            value, error = None, None
-            try:
-                index = self._opened()
-                try:
-                    value = fn(index)
-                except mailpack.InternalError:
-                    self._forget(index)  # mailpack.h: do not use the handle again
-                    raise
-            except BaseException as exc:
-                error = exc
-            try:
-                loop.call_soon_threadsafe(settle, value, error)
-            except RuntimeError:
-                pass  # the loop has closed, and its slots with it
-
+            raise DatabaseBusy(text + (UNCHANGED if write else "")) from None
         try:
-            threading.Thread(target=work, name="mailpack", daemon=True).start()
-        except RuntimeError:
+            return await _in_thread(lambda: self._run(fn, timeout, write))
+        finally:
             slots.release()
-            raise
-        try:
-            return await asyncio.wait_for(answer, deadline - loop.time())
-        except TimeoutError:
-            text = "The mailpackfs daemon did not answer in time."
-            raise DatabaseBusy(text + (UNCERTAIN if write else "")) from None
-        except (mailpack.MailpackError, UnicodeEncodeError) as exc:
-            raise _translate(exc, write) from exc
 
     # ------------------------------------------------------------------ reads
 

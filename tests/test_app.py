@@ -278,15 +278,13 @@ async def test_a_daemon_away_gives_503_until_it_is_back(client, corpus):
 async def test_counts_are_forgotten_after_a_failed_write(client, nm, corpus):
     counts = (await (await client.get("/api/tags/counts")).json())["counts"]
     assert counts["flagged"] == 0
-    nm.write_timeout = 0.3
-    corpus.pause()
+    nm.write_timeout = 0.5
     changes = [{"id": "plain1@test", "add": ["flagged"], "remove": []}]
-    resp = await post(client, "/api/messages/tags", {"changes": changes})
-    assert resp.status == 503
-    assert "may still be applied" in (await resp.json())["error"]
-    corpus.resume()
-    nm.write_timeout = 5.0
-    await nm.tag_batch([{"id": "plain1@test", "add": ["after"], "remove": []}])
+    with corpus.locked():
+        resp = await post(client, "/api/messages/tags", {"changes": changes})
+        assert resp.status == 503
+        assert "may still be applied" in (await resp.json())["error"]
+    corpus.wait_for_tag("plain1@test", "flagged")
     counts = (await (await client.get("/api/tags/counts")).json())["counts"]
     assert counts["flagged"] == 1
 

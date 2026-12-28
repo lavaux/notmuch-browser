@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import subprocess
+import time
 from collections.abc import Iterator
 from email.message import EmailMessage
 from email.utils import format_datetime
@@ -50,6 +51,13 @@ class Corpus(ScratchStore):
     def tags_of(self, message_id: str) -> list[str]:
         out = self.cli("search", "--output=tags", "--", f'id:"{message_id}"')
         return out.split()
+
+    def wait_for_tag(self, message_id: str, tag: str) -> None:
+        """Wait for a write that the app has given up on."""
+        deadline = time.monotonic() + 10
+        while tag not in self.tags_of(message_id):
+            assert time.monotonic() < deadline, f"{tag} never came"
+            time.sleep(0.02)
 
     def files_of(self, message_id: str) -> list[str]:
         out = self.cli("search", "--output=files", "--", f'id:"{message_id}"')
@@ -171,10 +179,8 @@ def corpus(
 
 
 @pytest.fixture
-def nm(corpus: Corpus) -> Iterator[Notmuch]:
-    nm = Notmuch(store=str(corpus.store), config=str(corpus.config), write_timeout=3.0)
-    yield nm
-    nm.close()
+def nm(corpus: Corpus) -> Notmuch:
+    return Notmuch(store=str(corpus.store), config=str(corpus.config), write_timeout=3.0)
 
 
 # A multipart message whose text parts declare no charset and carry raw Latin-1

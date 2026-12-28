@@ -10,8 +10,11 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import mailpack
@@ -114,6 +117,28 @@ class ScratchStore:
     def kill(self) -> None:
         self.daemon.kill()
         self.daemon.wait()
+
+    @contextmanager
+    def locked(self) -> Iterator[None]:
+        """Hold the write lock of the index: the daemon still answers reads, and writes wait.
+        From another process, as SQLite's locks end when any file of the index is closed in
+        the process that has them, and opening the store does that."""
+        code = (
+            "import sqlite3, sys\n"
+            "db = sqlite3.connect(sys.argv[1], isolation_level=None)\n"
+            "db.execute('BEGIN IMMEDIATE')\n"
+            "print('locked', flush=True)\n"
+            "sys.stdin.read()\n"
+        )
+        with subprocess.Popen(
+            [sys.executable, "-c", code, str(self.store / "index.sqlite")],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as holder:
+            # Leaving closes its input, which ends it.
+            assert holder.stdout.readline() == "locked\n"
+            yield
 
     def stop(self) -> None:
         """End the daemon, a paused one too: that one acts on SIGTERM only once resumed."""

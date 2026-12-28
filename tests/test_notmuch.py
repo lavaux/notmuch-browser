@@ -8,6 +8,7 @@ import pytest
 
 from notmuch_browser.__main__ import main
 from notmuch_browser.notmuch import (
+    WRITE_TIMEOUT,
     BadQuery,
     DatabaseBusy,
     NotFound,
@@ -26,7 +27,6 @@ async def test_open_finds_the_default_store(corpus):
     nm = Notmuch()
     await nm.open()
     assert await nm.count("*") == 23
-    nm.close()
 
 
 async def test_count_units(nm, corpus):
@@ -154,11 +154,20 @@ async def test_flag_sync_renames_maildir_file(nm, corpus):
 # ------------------------------------------------------ the daemon away or stuck
 
 
+def change(tag):
+    return [{"id": "plain1@test", "add": [tag], "remove": []}]
+
+
 async def test_no_daemon_is_refused_without_locking_the_store(nm, corpus):
     corpus.stop()
+    lock = corpus.store / "lock"
+    lock.unlink()
     with pytest.raises(DatabaseBusy, match="not running"):
         await nm.open()
-    # Still free: another process of the store can take it.
+    with pytest.raises(DatabaseBusy, match="not running.*Nothing was changed"):
+        await nm.tag_batch(change("x"))
+    # A direct open would have made it again.
+    assert not lock.exists()
     with corpus.opened() as store:
         assert store.mode is mailpack.Mode.DIRECT
 
@@ -176,7 +185,6 @@ async def test_open_reports_another_notmuch_config(corpus, tmp_path):
     nm = Notmuch(store=str(corpus.store), config=str(other))
     with pytest.raises(NotmuchError, match="follows the notmuch config"):
         await nm.open()
-    nm.close()
 
 
 async def test_open_gives_up_on_a_paused_daemon(nm, corpus):
@@ -197,62 +205,93 @@ async def test_a_stopped_daemon_is_busy_and_its_return_is_noticed(nm, corpus):
 
 
 async def test_a_write_given_up_on_can_still_land_and_says_so(nm, corpus):
-    await nm.open()
+    nm.write_timeout = 0.5
+    with corpus.locked():
+        start = time.monotonic()
+        with pytest.raises(DatabaseBusy, match="in time.*may still be applied"):
+            await nm.tag_batch(change("late"))
+        assert time.monotonic() - start < 2
+        assert "late" not in corpus.tags_of("plain1@test")
+        # The slot is free again, and reads go on.
+        assert not nm._write_sem.locked()
+        assert await nm.count("*") == 23
+    corpus.wait_for_tag("plain1@test", "late")
+
+
+async def test_a_write_to_a_paused_daemon_changes_nothing_and_says_so(nm, corpus):
     nm.write_timeout = 0.3
     corpus.pause()
-    entries = [{"id": "plain1@test", "add": ["late"], "remove": []}]
-    start = time.monotonic()
-    with pytest.raises(DatabaseBusy, match="may still be applied"):
-        await nm.tag_batch(entries)
-    # The first write keeps the only slot, so this one never starts.
-    with pytest.raises(DatabaseBusy, match="Nothing was changed"):
-        await nm.tag_batch([{"id": "plain1@test", "add": ["never"], "remove": []}])
-    assert time.monotonic() - start < 2
+    with pytest.raises(DatabaseBusy, match="in time.*Nothing was changed"):
+        await nm.tag_batch(change("never"))
     corpus.resume()
     nm.write_timeout = 5.0
-    await nm.tag_batch([{"id": "plain1@test", "add": ["after"], "remove": []}])
+    await nm.tag_batch(change("after"))
     tags = corpus.tags_of("plain1@test")
-    assert "late" in tags and "after" in tags and "never" not in tags
+    assert "after" in tags and "never" not in tags
 
 
-@pytest.mark.parametrize("write", [False, True])
-async def test_a_daemon_killed_during_a_call_is_busy(nm, corpus, write):
-    await nm.open()
+async def test_a_write_waits_for_the_one_before_it(nm, corpus):
+    nm.write_timeout = 0.3
+    await nm._write_sem.acquire()
+    with pytest.raises(DatabaseBusy, match="earlier requests.*Nothing was changed"):
+        await nm.tag_batch(change("never"))
+    nm._write_sem.release()
+    assert "never" not in corpus.tags_of("plain1@test")
+
+
+async def test_parallel_calls_do_not_deadlock(nm):
+    # Each call opens the store: see `_open_store`.
+    nm.read_timeout = 10.0
+    for _ in range(100):
+        calls = asyncio.gather(*(nm.count("*") for _ in range(nm.max_reads)))
+        counts = await asyncio.wait_for(calls, 30)
+        assert set(counts) == {23}
+
+
+async def test_a_locked_index_is_busy(nm, corpus):
+    nm.write_timeout = WRITE_TIMEOUT  # the daemon gives up after 10 s, before this
+    with corpus.locked():
+        with pytest.raises(DatabaseBusy, match="locked"):
+            await nm.tag_batch(change("never"))
+    assert "never" not in corpus.tags_of("plain1@test")
+
+
+async def test_a_daemon_killed_during_a_read_is_busy(nm, corpus):
     corpus.pause()
-    entries = [{"id": "plain1@test", "add": ["x"], "remove": []}]
-    call = asyncio.ensure_future(nm.tag_batch(entries) if write else nm.count("*"))
+    call = asyncio.ensure_future(nm.count("*"))
     await asyncio.sleep(0.3)
     corpus.kill()
     with pytest.raises(DatabaseBusy, match="stopped during") as caught:
         await call
-    assert ("may still be applied" in str(caught.value)) is write
+    assert "applied" not in str(caught.value) and "changed" not in str(caught.value)
+
+
+async def test_a_daemon_killed_during_a_write_is_busy(nm, corpus):
+    with corpus.locked():
+        call = asyncio.ensure_future(nm.tag_batch(change("x")))
+        await asyncio.sleep(0.5)
+        corpus.kill()
+        with pytest.raises(DatabaseBusy, match="stopped during.*may still be applied"):
+            await call
 
 
 def test_a_call_that_outlives_its_event_loop_ends_quietly(nm, corpus, monkeypatch):
     failures = []
     monkeypatch.setattr(threading, "excepthook", failures.append)
-    asyncio.run(nm.open())
+    nm.read_timeout = 1.0
     corpus.pause()
-    nm.read_timeout = 0.3
-    with pytest.raises(DatabaseBusy):
-        asyncio.run(nm.count("*"))
+
+    async def cancelled():
+        call = asyncio.ensure_future(nm.count("*"))
+        await asyncio.sleep(0.2)
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+
+    asyncio.run(cancelled())
     [stuck] = [t for t in threading.enumerate() if t.name == "mailpack"]
-    corpus.resume()
     stuck.join(5)
     assert not stuck.is_alive() and not failures
-
-
-async def test_a_broken_handle_is_replaced(nm):
-    await nm.open()
-    first = nm._index
-
-    def broken(index):
-        raise mailpack.InternalError("a bug")
-
-    with pytest.raises(NotmuchError):
-        await nm._call(broken)
-    assert first.closed
-    assert await nm.count("*") == 23
 
 
 # ------------------------------------------------------ the shape of the results

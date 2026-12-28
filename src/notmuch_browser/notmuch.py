@@ -197,7 +197,6 @@ class Notmuch:
     max_reads: int = 8
     _sem: asyncio.Semaphore = field(init=False, repr=False)
     _write_sem: asyncio.Semaphore = field(init=False, repr=False)
-    _opening: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self._sem = asyncio.Semaphore(self.max_reads)
@@ -210,24 +209,13 @@ class Notmuch:
         alone does not find a wrong notmuch configuration: the first real call does."""
         await self._call(lambda index: index.revision(), timeout=timeout)
 
-    def _open_store(self, timeout: float) -> Store:
-        if self.store is None:
-            return Store.open_default(client_only=True, timeout=timeout)
-        # Given a directory, the library reads the store's uuid with SQLite, and the 3.51.1 in
-        # mailpack 0.2.0-pre.9 can deadlock when several threads do that (fixed in 3.51.2).
-        if not self._opening.acquire(timeout=timeout):
-            raise mailpack.Timeout("the store is still being opened")
-        try:
-            return Store.open(self.store, client_only=True, timeout=timeout)
-        finally:
-            self._opening.release()
-
     def _run(self, fn: Callable[[Search], T], timeout: float, write: bool) -> T:
         """Open the index, run `fn` on it and close it. Nothing is kept between calls: opening
         costs well under a millisecond, and only it can set the timeout."""
         started = False
         try:
-            with self._open_store(timeout) as store:
+            limits = {"client_only": True, "timeout": timeout}
+            with Store.open(self.store, **limits) if self.store else Store.open_default(**limits) as store:
                 # No mount points: the daemon uses its own.
                 with store.search(self.config, {}) if self.config else store.search() as index:
                     started = True

@@ -240,7 +240,8 @@ async def test_a_write_waits_for_the_one_before_it(nm, corpus):
 
 
 async def test_parallel_calls_do_not_deadlock(nm):
-    # Each call opens the store: see `_open_store`.
+    # Each call opens the store, which reads its index with SQLite. The one in mailpack before
+    # 0.2.0-pre.10 could deadlock there.
     nm.read_timeout = 10.0
     for _ in range(100):
         calls = asyncio.gather(*(nm.count("*") for _ in range(nm.max_reads)))

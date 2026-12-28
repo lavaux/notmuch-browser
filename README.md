@@ -11,7 +11,7 @@ You need Linux, Python 3.11 or newer, and a [mailpackfs](https://git.guilhem-lav
 The `mailpack` library is not on PyPI, so this version is not either. Installing it needs SSH access to the mailpackfs repository and a Rust toolchain. Build the wheel with `scripts/release.sh` (see [Releasing](#releasing)), then:
 
 ```sh
-uv tool install dist/notmuch_browser-*.whl --with "mailpack @ git+ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git@v0.2.0-pre.9#subdirectory=mailpack-capi/python"
+uv tool install dist/notmuch_browser-*.whl --with "mailpack @ git+ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git@v0.2.0-pre.10#subdirectory=mailpack-capi/python"
 notmuch-browser
 ```
 

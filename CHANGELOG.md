@@ -1,3 +1,9 @@
+## [0.2.0-pre.6](https://github.com/lavaux/notmuch-browser/compare/v0.2.0-pre.5...v0.2.0-pre.6) (2026-12-28)
+
+### Bug Fixes
+
+* exit on Ctrl+C within seconds when the daemon is stuck ([9b50c2f](https://github.com/lavaux/notmuch-browser/commit/9b50c2fb68055492ce4f3165febf14bf8c67e1d9))
+
 ## [0.2.0-pre.5](https://github.com/lavaux/notmuch-browser/compare/v0.2.0-pre.4...v0.2.0-pre.5) (2026-12-28)
 
 ### Features

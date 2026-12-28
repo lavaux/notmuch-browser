@@ -524,7 +524,7 @@ wheels = [
 
 [[package]]
 name = "notmuch-browser"
-version = "0.2.0rc5"
+version = "0.2.0rc6"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

@@ -17,11 +17,11 @@ notmuch-browser
 
 Keep the `--with` part: without it, `uv` looks for a `mailpack` on PyPI, which is not this one. The library and the daemon should have the same version.
 
-The server listens on `http://127.0.0.1:8765/` and opens your browser. Options:
+The server listens on `http://127.0.0.1:8800/` and opens your browser. Options:
 
 | Option | Meaning |
 |---|---|
-| `--port N` | listen on another port (default 8765) |
+| `--port N` | listen on another port (default 8800) |
 | `--notmuch-config FILE` | the notmuch configuration file the store was indexed with (default: the one notmuch would read) |
 | `--store DIR` | another mailpack store, together with its `--notmuch-config` (default: the store of the mailpackfs configuration) |
 | `--slack-labels FILE` | names for Slack DM tags, written by `slack2notmuch` (default `$XDG_DATA_HOME/slack-archive/labels.json`, else `~/.local/share/slack-archive/labels.json`) |

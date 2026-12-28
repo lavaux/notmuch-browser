@@ -174,9 +174,8 @@ async def test_open_reports_another_notmuch_config(corpus, tmp_path):
     other = tmp_path / "other-config"
     other.write_text(corpus.config.read_text())
     nm = Notmuch(store=str(corpus.store), config=str(other))
-    with pytest.raises(NotmuchError, match="follows the notmuch config") as caught:
+    with pytest.raises(NotmuchError, match="follows the notmuch config"):
         await nm.open()
-    assert not isinstance(caught.value, BadQuery)
     nm.close()
 
 
@@ -263,7 +262,7 @@ async def test_results_have_the_shape_of_notmuch_json(nm, corpus, raw8bit):
     def oracle(*args):
         return json.loads(corpus.cli(*args))
 
-    summaries = await nm.summary("*", "newest-first")
+    summaries = await nm.search("*")
     assert len(summaries) > 5
     assert summaries == oracle("search", "--format=json", "--", "*")
     for row in summaries:

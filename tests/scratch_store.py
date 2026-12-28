@@ -12,8 +12,6 @@ import signal
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 
 import mailpack
@@ -60,7 +58,7 @@ class ScratchStore:
             ["mailpackfs", *args], env=self.env(), check=True, capture_output=True, text=True
         ).stdout
 
-    def notmuch(self, *args: str) -> str:
+    def cli(self, *args: str) -> str:
         """mailpackfs answering a notmuch command line, a path apart from the app's own."""
         return self.mailpackfs("notmuch", *args)
 
@@ -73,12 +71,10 @@ class ScratchStore:
         self.mailpackfs("init")
         self.mailpackfs("mkroot", ROOT, "--mount", str(self.mail))
 
-    @contextmanager
-    def opened(self) -> Iterator[mailpack.Store]:
+    def opened(self) -> mailpack.Store:
         """The store: directly while no daemon runs, which locks it, else through the daemon
         (then XDG_RUNTIME_DIR of this process must be the one in `variables`)."""
-        with mailpack.Store.open(self.store) as store:
-            yield store
+        return mailpack.Store.open(self.store)
 
     def put(self, files: dict[str, bytes]) -> None:
         """Add files, by path under the mail root, and index them."""
@@ -88,7 +84,7 @@ class ScratchStore:
                     store.mkdir_p(ROOT, str(Path(folder) / sub))
             for path, data in files.items():
                 store.put(ROOT, path, data)
-        self.notmuch("new")
+        self.cli("new")
 
     # ---------------------------------------------------------------- the daemon
 

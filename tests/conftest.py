@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from email.message import EmailMessage
 from email.utils import format_datetime
 from datetime import datetime, timedelta, timezone
@@ -43,9 +43,6 @@ def pytest_report_header() -> str:
 
 
 class Corpus(ScratchStore):
-    def cli(self, *args: str) -> str:
-        return self.notmuch(*args)
-
     def thread_of(self, message_id: str) -> str:
         out = self.cli("search", "--output=threads", "--", f'id:"{message_id}"')
         return out.strip().removeprefix("thread:")
@@ -285,7 +282,6 @@ def build_slack_messages() -> list[tuple[str, EmailMessage, list[str]]]:
 
 def add_slack(store: ScratchStore) -> None:
     """Deliver the Slack messages under Slack/acme/<channel>/ and tag them."""
-    cli: Callable[..., str] = store.notmuch
     messages = build_slack_messages()
     channels = sorted({channel for channel, _msg, _ops in messages})
     store.put(
@@ -297,11 +293,11 @@ def add_slack(store: ScratchStore) -> None:
     # One call per channel rather than one per message: the fixture has dozens.
     for channel in channels:
         tags = ["slack", "slack/acme", f"slack/acme/{channel}"]
-        cli("tag", *[f"+{t}" for t in tags], "-inbox", "--", f"path:Slack/acme/{channel}/**")
-    cli("tag", "-unread", "--", "path:Slack/acme/random/**")
+        store.cli("tag", *[f"+{t}" for t in tags], "-inbox", "--", f"path:Slack/acme/{channel}/**")
+    store.cli("tag", "-unread", "--", "path:Slack/acme/random/**")
     for _channel, msg, ops in messages:
         if ops:
-            cli("tag", *ops, "--", f'id:"{msg["Message-ID"].strip("<>")}"')
+            store.cli("tag", *ops, "--", f'id:"{msg["Message-ID"].strip("<>")}"')
 
 
 @pytest.fixture

@@ -31,7 +31,7 @@ def fill(store: ScratchStore) -> None:
         (["notes"], "mixed0@test"),
         (["lists/hpc", "archive"], "cid@test"),
     ):
-        store.notmuch("tag", *[f"+{t}" for t in tags], "--", f'id:"{mid}"')
+        store.cli("tag", *[f"+{t}" for t in tags], "--", f'id:"{mid}"')
     # Slack messages in their own folder, tagged as slack2notmuch tags them.
     add_slack(store)
 

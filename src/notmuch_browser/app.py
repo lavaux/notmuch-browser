@@ -6,7 +6,7 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from importlib import resources
 from pathlib import Path
@@ -257,28 +257,23 @@ async def api_thread(request: web.Request) -> web.Response:
     return web.json_response(render.thread_view(thread_id, nested))
 
 
-def changed_payload(changed: dict) -> web.Response:
+async def change_tags(request: web.Request, scope_of: Callable[[str], str]) -> web.Response:
+    """Change the tags of what `scope_of` selects from the id in the path."""
+    body = await read_json(request)
+    add, remove = tag_list(body, "add"), tag_list(body, "remove")
+    with counts_changing(request.app):
+        changed = await request.app[NM].apply_tag_changes(
+            scope_of(request.match_info["id"]), add, remove
+        )
     return web.json_response({"changed": changed})
 
 
 async def api_thread_tags(request: web.Request) -> web.Response:
-    body = await read_json(request)
-    add, remove = tag_list(body, "add"), tag_list(body, "remove")
-    with counts_changing(request.app):
-        changed = await request.app[NM].apply_tag_changes(
-            thread_query(request.match_info["id"]), add, remove
-        )
-    return changed_payload(changed)
+    return await change_tags(request, thread_query)
 
 
 async def api_message_tags(request: web.Request) -> web.Response:
-    body = await read_json(request)
-    add, remove = tag_list(body, "add"), tag_list(body, "remove")
-    with counts_changing(request.app):
-        changed = await request.app[NM].apply_tag_changes(
-            message_query(request.match_info["id"]), add, remove
-        )
-    return changed_payload(changed)
+    return await change_tags(request, message_query)
 
 
 async def api_messages_tags(request: web.Request) -> web.Response:

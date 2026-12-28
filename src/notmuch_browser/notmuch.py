@@ -13,7 +13,7 @@ import os
 import re
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields
 from typing import Any, TypeVar
 
 import mailpack
@@ -32,7 +32,7 @@ _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 # mailpack reports these as a plain IoFailure, told apart only by the text. Seen with
 # mailpack 0.2.0-pre.8: check them again when the pinned version changes.
-_LOCKED_TEXTS = ("locked",)
+_LOCKED_TEXT = "locked"
 _CUT_TEXTS = ("os error 104", "os error 32", "failed to fill whole buffer")  # reset, pipe, EOF
 
 UNCERTAIN = " The change may still be applied: reload to see the current tags."
@@ -96,15 +96,13 @@ def _translate(exc: Exception, write: bool) -> NotmuchError:
         return BadQuery(text)
     if isinstance(exc, mailpack.DaemonUnavailable):
         return DatabaseBusy(_no_daemon())
-    if isinstance(exc, mailpack.InUse):
+    io_failure = isinstance(exc, mailpack.IoFailure)
+    if io_failure and any(t in text for t in _CUT_TEXTS):
+        return DatabaseBusy(
+            "The mailpackfs daemon stopped during the request." + (UNCERTAIN if write else "")
+        )
+    if isinstance(exc, mailpack.InUse) or (io_failure and _LOCKED_TEXT in text):
         return DatabaseBusy(text)
-    if isinstance(exc, mailpack.IoFailure):
-        if any(t in text for t in _CUT_TEXTS):
-            return DatabaseBusy(
-                "The mailpackfs daemon stopped during the request." + (UNCERTAIN if write else "")
-            )
-        if any(t in text for t in _LOCKED_TEXTS):
-            return DatabaseBusy(text)
     return NotmuchError(text)
 
 
@@ -156,7 +154,7 @@ def _node(node: mailpack.ThreadNode) -> list:
 
 
 def _summary(row: mailpack.ThreadSummary) -> dict[str, Any]:
-    return {**{f.name: getattr(row, f.name) for f in fields(row)}, "query": list(row.query)}
+    return {**asdict(row), "query": list(row.query)}
 
 
 @dataclass
@@ -185,10 +183,7 @@ class Notmuch:
     async def open(self, timeout: float = OPEN_TIMEOUT) -> None:
         """Reach the index now, to report a setup problem before serving anything. Opening
         alone does not find a wrong notmuch configuration: the first real call does."""
-        try:
-            await self._call(lambda index: index.revision(), timeout=timeout)
-        except BadQuery as exc:
-            raise NotmuchError(str(exc)) from exc
+        await self._call(lambda index: index.revision(), timeout=timeout)
 
     def close(self) -> None:
         # Without the lock: a thread stuck in opening must not hold up the exit.
@@ -275,21 +270,18 @@ class Notmuch:
 
     # ------------------------------------------------------------------ reads
 
-    async def search(self, query: str, offset: int = 0, limit: int = 50) -> list[dict]:
-        return await self._call(
-            lambda index: [_summary(r) for r in index.summaries(query, offset=offset, limit=limit)]
-        )
-
-    async def summary(self, query: str, sort: str, limit: int | None = None) -> list[dict]:
-        """Thread summaries in `sort` order. A summary's `timestamp` is that of the thread's
-        newest (newest-first) or oldest (oldest-first) *matching* message, and its `query`
+    async def search(
+        self, query: str, offset: int = 0, limit: int | None = None, *, oldest_first: bool = False
+    ) -> list[dict]:
+        """Thread summaries, newest first by default. A summary's `timestamp` is that of the
+        thread's newest (or, with `oldest_first`, oldest) *matching* message, and its `query`
         lists the ids of the matching, then the other, messages of the thread."""
-        if sort not in ("newest-first", "oldest-first"):
-            raise BadQuery("sort must be newest-first or oldest-first")
-        oldest = sort == "oldest-first"
         return await self._call(
             lambda index: [
-                _summary(r) for r in index.summaries(query, oldest_first=oldest, limit=limit)
+                _summary(r)
+                for r in index.summaries(
+                    query, oldest_first=oldest_first, offset=offset, limit=limit
+                )
             ]
         )
 

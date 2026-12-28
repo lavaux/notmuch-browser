@@ -39,10 +39,7 @@ const server = spawn(".venv/bin/python", ["scripts/fixture_db.py", fixture, "--r
 process.on("exit", () => server.kill());
 await new Promise((resolve, reject) => {
   // Cleared once the server is up: left running, it killed the server 15 s into the checks.
-  const timer = setTimeout(() => {
-    server.kill();
-    reject(new Error("server did not start"));
-  }, 15000);
+  const timer = setTimeout(() => reject(new Error("server did not start")), 15000);
   server.stdout.on("data", (d) => {
     if (String(d).includes("serving on")) {
       clearTimeout(timer);
@@ -466,7 +463,6 @@ try {
   check("no console errors or CSP violations", consoleErrors.length === 0, consoleErrors.slice(0, 3).join(" | "));
 } finally {
   await browser.close();
-  server.kill();
 }
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);

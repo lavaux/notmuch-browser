@@ -96,13 +96,13 @@ async def page(
     for round_ in range(MAX_PROBE_ROUNDS):
         if round_ == MAX_PROBE_ROUNDS - 1:
             k = None  # the last round takes every thread, so it always ends exact
-        probe = await nm.summary(base, "newest-first", k)
+        probe = await nm.search(base, limit=k)
         exhausted = k is None or len(probe) < k
         ids = [row["thread"] for row in probe]
         keyed = []
         if ids:
             only = "(" + " or ".join(map(thread_query, ids)) + ")"
-            keyed = await nm.summary(base if k is None else conj(base, only), "oldest-first")
+            keyed = await nm.search(base if k is None else conj(base, only), oldest_first=True)
         bound = None if exhausted else probe[-1]["timestamp"]
         eligible = [row for row in keyed if bound is None or row["timestamp"] > bound]
         if len(eligible) >= limit or exhausted:

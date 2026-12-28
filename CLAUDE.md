@@ -32,4 +32,4 @@ Local web UI over the notmuch index of a mailpackfs store, read through the `mai
 
 ## Design
 
-`PRODUCT.md` holds product truth and `DESIGN.md` the built visual system. The direction is the category standard (Gmail-like three panes, neutral greys, one blue accent), chosen by the owner. Use the impeccable skill in `.claude/skills/impeccable` for UI changes and read `reference/craft-floor.md` before editing UI.
+`PRODUCT.md` holds product truth and `DESIGN.md` a short map of the built visual system, with the full text in `.impeccable/design-full.md`. The direction is the category standard (Gmail-like three panes, neutral greys, one blue accent), chosen by the owner. Use the impeccable skill in `.claude/skills/impeccable` for UI changes and read `reference/craft-floor.md` before editing UI.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-06T00:00:00Z",
+  "generatedAt": "2026-12-28T16:22:19Z",
   "title": "Design System: Notmuch Browser",
   "extensions": {
     "colorMeta": {
@@ -24,13 +24,33 @@
         "role": "primary",
         "displayName": "Accent Ink",
         "canonical": "#ffffff",
-        "dark": "#0d1626"
+        "dark": "#0d1626",
+        "tonalRamp": [
+          "#0d1626",
+          "#12306f",
+          "#1b57c7",
+          "#4a7fdb",
+          "#8fb8ff",
+          "#b9d2ff",
+          "#e1eafa",
+          "#f1f5fd"
+        ]
       },
       "primary-soft": {
         "role": "primary",
         "displayName": "Blue Wash",
         "canonical": "#e1eafa",
-        "dark": "#22334f"
+        "dark": "#22334f",
+        "tonalRamp": [
+          "#0d1626",
+          "#12306f",
+          "#1b57c7",
+          "#4a7fdb",
+          "#8fb8ff",
+          "#b9d2ff",
+          "#e1eafa",
+          "#f1f5fd"
+        ]
       },
       "canvas": {
         "role": "neutral",
@@ -52,97 +72,289 @@
         "role": "neutral",
         "displayName": "Pane White",
         "canonical": "#ffffff",
-        "dark": "#181c22"
+        "dark": "#181c22",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
       },
       "hover": {
         "role": "neutral",
         "displayName": "Hover Grey",
         "canonical": "#e9edf3",
-        "dark": "#212630"
+        "dark": "#212630",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
       },
       "hairline": {
         "role": "neutral",
         "displayName": "Hairline",
         "canonical": "#dde2ea",
-        "dark": "#2a303a"
+        "dark": "#2a303a",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
       },
       "hairline-strong": {
         "role": "neutral",
         "displayName": "Strong Hairline",
         "canonical": "#bcc4d0",
-        "dark": "#444c5a"
+        "dark": "#444c5a",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
       },
       "text": {
         "role": "neutral",
         "displayName": "Ink",
         "canonical": "#1a1d24",
-        "dark": "#e8ebf1"
+        "dark": "#e8ebf1",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
       },
       "text-secondary": {
         "role": "neutral",
         "displayName": "Ink Secondary",
         "canonical": "#444b59",
-        "dark": "#bcc3d0"
+        "dark": "#bcc3d0",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
       },
       "text-tertiary": {
         "role": "neutral",
         "displayName": "Ink Tertiary",
         "canonical": "#5d6574",
-        "dark": "#959eae"
+        "dark": "#959eae",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
       },
       "flag-amber": {
         "role": "tertiary",
         "displayName": "Flag Amber",
         "canonical": "#94500a",
-        "dark": "#f2b866"
+        "dark": "#f2b866",
+        "tonalRamp": [
+          "#260f00",
+          "#4e2701",
+          "#7c4104",
+          "#a35e1f",
+          "#c77f44",
+          "#e2a578",
+          "#f2ccaf",
+          "#feeadc"
+        ]
       },
       "danger": {
         "role": "tertiary",
         "displayName": "Alert Red",
         "canonical": "#b3261e",
-        "dark": "#ff9a92"
+        "dark": "#ff9a92",
+        "tonalRamp": [
+          "#320000",
+          "#650102",
+          "#9e0405",
+          "#c4382e",
+          "#eb5d4f",
+          "#fe9182",
+          "#fec4bb",
+          "#ffe9e5"
+        ]
       },
       "danger-soft": {
         "role": "tertiary",
         "displayName": "Alert Red Wash",
         "canonical": "#fdecea",
-        "dark": "#3b1e1c"
+        "dark": "#3b1e1c",
+        "tonalRamp": [
+          "#320000",
+          "#650102",
+          "#9e0405",
+          "#c4382e",
+          "#eb5d4f",
+          "#fe9182",
+          "#fec4bb",
+          "#ffe9e5"
+        ]
       },
       "warn": {
         "role": "tertiary",
         "displayName": "Busy Amber",
         "canonical": "#6b4300",
-        "dark": "#f6d58f"
+        "dark": "#f6d58f",
+        "tonalRamp": [
+          "#221200",
+          "#482c01",
+          "#714909",
+          "#926830",
+          "#b58952",
+          "#d2ad82",
+          "#e8d0b5",
+          "#f8ecdf"
+        ]
       },
       "warn-soft": {
         "role": "tertiary",
         "displayName": "Busy Amber Wash",
         "canonical": "#fff1cf",
-        "dark": "#3b2e12"
+        "dark": "#3b2e12",
+        "tonalRamp": [
+          "#221200",
+          "#482c01",
+          "#714909",
+          "#926830",
+          "#b58952",
+          "#d2ad82",
+          "#e8d0b5",
+          "#f8ecdf"
+        ]
       },
       "toast": {
         "role": "neutral",
         "displayName": "Toast Ink Surface",
         "canonical": "#262a33",
-        "dark": "#e8ebf1"
+        "dark": "#e8ebf1",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
       },
       "flag-soft": {
         "role": "tertiary",
         "displayName": "Flag Wash",
         "canonical": "#fdf0dc",
-        "dark": "#35280f"
+        "dark": "#35280f",
+        "tonalRamp": [
+          "#260f00",
+          "#4e2701",
+          "#7c4104",
+          "#a35e1f",
+          "#c77f44",
+          "#e2a578",
+          "#f2ccaf",
+          "#feeadc"
+        ]
       },
       "unread-wash": {
         "role": "neutral",
         "displayName": "Unread Wash",
         "canonical": "#f0f5ff",
-        "dark": "#1b2638"
+        "dark": "#1b2638",
+        "tonalRamp": [
+          "#0d1626",
+          "#12306f",
+          "#1b57c7",
+          "#4a7fdb",
+          "#8fb8ff",
+          "#b9d2ff",
+          "#e1eafa",
+          "#f1f5fd"
+        ]
       },
       "highlight": {
         "role": "tertiary",
         "displayName": "Search Highlight",
         "canonical": "#ffe58a",
-        "dark": "#5a4a0a"
+        "dark": "#5a4a0a",
+        "tonalRamp": [
+          "#1c1500",
+          "#3e3200",
+          "#635101",
+          "#876f05",
+          "#a99033",
+          "#c7b46e",
+          "#e0d4aa",
+          "#f5efd9"
+        ]
+      },
+      "toast-text": {
+        "role": "neutral",
+        "displayName": "Toast Text",
+        "canonical": "#f1f3f7",
+        "dark": "#181c22",
+        "tonalRamp": [
+          "#12151a",
+          "#181c22",
+          "#212630",
+          "#444c5a",
+          "#5d6574",
+          "#bcc4d0",
+          "#dde2ea",
+          "#f3f5f8"
+        ]
+      },
+      "toast-link": {
+        "role": "primary",
+        "displayName": "Toast Link",
+        "canonical": "#a9c7ff",
+        "dark": "#1b57c7",
+        "tonalRamp": [
+          "#0d1626",
+          "#12306f",
+          "#1b57c7",
+          "#4a7fdb",
+          "#8fb8ff",
+          "#b9d2ff",
+          "#e1eafa",
+          "#f1f5fd"
+        ]
       }
     },
     "typographyMeta": {
@@ -175,14 +387,14 @@
       {
         "name": "float",
         "value": "0 6px 24px rgba(20, 28, 45, 0.16), 0 1px 3px rgba(20, 28, 45, 0.12)",
-        "purpose": "Toast, syntax popover and mobile rail drawer only. Dark: 0 6px 24px rgba(0,0,0,0.5), 0 1px 3px rgba(0,0,0,0.4)."
+        "purpose": "Toast, syntax popover, About dialog and mobile rail drawer only. Dark: 0 6px 24px rgba(0,0,0,0.5), 0 1px 3px rgba(0,0,0,0.4)."
       }
     ],
     "motion": [
       {
         "name": "ease-out",
         "value": "cubic-bezier(0.19, 1, 0.22, 1)",
-        "purpose": "Rail drawer slide (160ms) and toast rise (180ms). Reduced motion collapses all durations."
+        "purpose": "Rail drawer slide (160ms), toast and About dialog rise (180ms). Reduced motion collapses all durations."
       }
     ],
     "breakpoints": [
@@ -201,11 +413,27 @@
   "components": [
     {
       "name": "Button",
-      "kind": "custom",
+      "kind": "button",
       "refersTo": "button",
       "description": "Default outlined 32px control; pressed state marks an active toggle.",
-      "html": "<button class=\"ds-btn\">Taller</button> <button class=\"ds-btn\" aria-pressed=\"true\">Unread</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; background: var(--surface, #fff); border: 1px solid var(--line-strong, #bcc4d0); border-radius: 6px; color: var(--text, #1a1d24); font: inherit; } .ds-btn:hover { background: var(--hover, #e9edf3); } .ds-btn[aria-pressed=\"true\"] { background: var(--accent-soft, #e1eafa); border-color: var(--accent, #1b57c7); color: var(--accent, #1b57c7); font-weight: 600; } .ds-btn:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; }"
+      "html": "<button class=\"ds-btn\">Mark read</button> <button class=\"ds-btn\" aria-pressed=\"true\">Pressed</button> <button class=\"ds-btn ds-btn-flag\" aria-pressed=\"true\">Flag</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; background: var(--surface, #fff); border: 1px solid var(--line-strong, #bcc4d0); border-radius: 6px; color: var(--text, #1a1d24); font: inherit; } .ds-btn:hover { background: var(--hover, #e9edf3); } .ds-btn[aria-pressed=\"true\"] { background: var(--accent-soft, #e1eafa); border-color: var(--accent, #1b57c7); color: var(--accent, #1b57c7); font-weight: 600; } .ds-btn:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; } .ds-btn-flag[aria-pressed=\"true\"] { background: var(--flag-soft, #fdf0dc); border-color: var(--flag, #94500a); color: var(--flag, #94500a); } .ds-btn:disabled { opacity: 0.55; cursor: default; } .ds-btn:active { background: var(--hover, #e9edf3); }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "icon-button",
+      "description": "36px square, transparent until hovered.",
+      "html": "<button class=\"ds-icon-btn\" aria-label=\"About\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5.5M12 7.5h.01\"/></svg></button>",
+      "css": ".ds-icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; background: transparent; border: 0; border-radius: 6px; color: var(--text-2, #444b59); cursor: pointer; } .ds-icon-btn:hover, .ds-icon-btn:active { background: var(--hover, #e9edf3); color: var(--text, #1a1d24); } .ds-icon-btn:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; }"
+    },
+    {
+      "name": "Mode Switch",
+      "kind": "nav",
+      "refersTo": "mode-switch",
+      "description": "Two-option segmented control: Mail | Slack in the top bar, List | Stream in the Slack pane head.",
+      "html": "<div class=\"ds-mode\" role=\"group\" aria-label=\"Mode\"><button class=\"ds-mode-opt\" aria-pressed=\"true\">Mail</button><button class=\"ds-mode-opt\" aria-pressed=\"false\">Slack</button></div>",
+      "css": ".ds-mode { display: inline-flex; box-sizing: border-box; height: 32px; padding: 2px; gap: 2px; background: var(--surface, #fff); border: 1px solid var(--line-strong, #bcc4d0); border-radius: 6px; } .ds-mode-opt { padding: 0 12px; background: transparent; border: 0; border-radius: 4px; color: var(--text-2, #444b59); font: inherit; white-space: nowrap; cursor: pointer; } .ds-mode-opt:hover { background: var(--hover, #e9edf3); color: var(--text, #1a1d24); } .ds-mode-opt[aria-pressed=\"true\"] { background: var(--accent-soft, #e1eafa); color: var(--accent, #1b57c7); font-weight: 600; } .ds-mode-opt:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; }"
     },
     {
       "name": "Search Field",
@@ -219,25 +447,32 @@
       "name": "Rail Item",
       "kind": "nav",
       "refersTo": "rail-item",
-      "description": "32px tag rail row with a count; active is blue wash with weight 600.",
-      "html": "<a class=\"ds-rail\" href=\"#\"><span></span><span>Inbox</span><span class=\"ds-count\">12</span></a><a class=\"ds-rail is-active\" href=\"#\"><span></span><span>Unread</span><span class=\"ds-count\">3</span></a>",
-      "css": ".ds-rail { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-radius: 6px; color: var(--text-2, #444b59); text-decoration: none; } .ds-rail:hover { background: var(--hover, #e9edf3); color: var(--text, #1a1d24); } .ds-rail.is-active { background: var(--selected, #e1eafa); color: var(--accent, #1b57c7); font-weight: 600; } .ds-count { font-size: 0.78rem; font-weight: 400; color: var(--text-3, #5d6574); } .ds-rail.is-active .ds-count { color: var(--accent, #1b57c7); }"
+      "description": "32px tag rail row with a coloured icon and an unread count pill; active is blue wash with weight 600.",
+      "html": "<a class=\"ds-rail is-active\" href=\"#\"><span class=\"ds-rail-icon\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 13l3-8h12l3 8v6H3v-6z\"/><path d=\"M3 13h5l1 3h6l1-3h5\"/></svg></span><span>Inbox</span><span class=\"ds-count\">12</span></a><a class=\"ds-rail ds-rail-tag\" href=\"#\"><span class=\"ds-rail-icon\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3.5 12.5V4.5h8l9 9-8 8-9-9z\"/><circle cx=\"8\" cy=\"9\" r=\"1\"/></svg></span><span>project</span><span class=\"ds-count\">3</span></a>",
+      "css": ".ds-rail { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-radius: 6px; color: var(--text-2, #444b59); text-decoration: none; } .ds-rail:hover { background: var(--hover, #e9edf3); color: var(--text, #1a1d24); } .ds-rail.is-active { background: var(--selected, #e1eafa); color: var(--accent, #1b57c7); font-weight: 600; } .ds-rail-icon { display: grid; color: var(--accent, #1b57c7); } .ds-count { padding: 0 7px; background: var(--accent, #1b57c7); border-radius: 9px; color: var(--accent-ink, #fff); font-size: 0.78rem; font-weight: 600; line-height: 18px; } .ds-rail-tag .ds-rail-icon { color: oklch(var(--hue-dot, 0.56 0.13) 190); } .ds-rail-tag .ds-count { background: oklch(var(--hue-bg, 0.95 0.035) 190); color: oklch(var(--hue-fg, 0.38 0.1) 190); font-weight: 400; } .ds-rail:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; }"
     },
     {
       "name": "Thread Row",
       "kind": "custom",
       "refersTo": "thread-row",
-      "description": "Two-line row: sender, count and relative date over subject and marks. Unread is weight 600 with a filled dot.",
-      "html": "<div class=\"ds-thread is-unread\"><span class=\"ds-marker\"></span><div class=\"ds-line\"><span class=\"ds-from\">Ada Lovelace</span><span class=\"ds-date\">Yesterday</span></div><div class=\"ds-line\"><span class=\"ds-subject\">Engine notes, draft 3</span></div></div>",
-      "css": ".ds-thread { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 10px; row-gap: 1px; padding: 8px 16px 8px 12px; border-bottom: 1px solid var(--line, #dde2ea); color: var(--text-2, #444b59); } .ds-thread:hover { background: var(--hover, #e9edf3); } .ds-marker { grid-row: 1 / span 2; align-self: center; width: 8px; height: 8px; border-radius: 50%; } .ds-thread.is-unread .ds-marker { background: var(--accent, #1b57c7); } .ds-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .ds-from { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #1a1d24); } .ds-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-date { font-size: 0.78rem; color: var(--text-3, #5d6574); white-space: nowrap; } .ds-thread.is-unread .ds-from, .ds-thread.is-unread .ds-subject { font-weight: 600; } .ds-thread.is-unread .ds-subject { color: var(--text, #1a1d24); } .ds-thread.is-unread .ds-date { color: var(--text-2, #444b59); font-weight: 600; }"
+      "description": "Two-line row: sender, count and relative date over subject, tag pills and marks. Unread is weight 600, a filled dot and the unread wash; selected is blue wash with an accent ring.",
+      "html": "<a class=\"ds-thread is-unread\" href=\"#\"><span class=\"ds-marker\"></span><span class=\"ds-line\"><span class=\"ds-from\">Ada Lovelace</span><span class=\"ds-date\">Yesterday</span></span><span class=\"ds-line\"><span class=\"ds-subject\">Engine notes, draft 3</span><span class=\"ds-pill\">project</span></span></a><a class=\"ds-thread is-selected\" href=\"#\"><span class=\"ds-marker\"></span><span class=\"ds-line\"><span class=\"ds-from\">Charles Babbage</span><span class=\"ds-date\">2019-03-02</span></span><span class=\"ds-line\"><span class=\"ds-subject\">Mill drawings</span></span></a>",
+      "css": ".ds-thread { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 10px; row-gap: 1px; padding: 8px 16px 8px 12px; border-bottom: 1px solid var(--line, #dde2ea); color: var(--text-2, #444b59); text-decoration: none; } .ds-thread.is-unread { background: var(--unread-bg, #f0f5ff); } .ds-thread:hover { background: var(--hover, #e9edf3); } .ds-marker { grid-row: 1 / span 2; align-self: center; width: 8px; height: 8px; border-radius: 50%; } .ds-thread.is-unread .ds-marker { background: var(--accent, #1b57c7); } .ds-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .ds-from { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #1a1d24); } .ds-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-date { font-size: 0.78rem; color: var(--text-3, #5d6574); white-space: nowrap; } .ds-thread.is-unread .ds-from, .ds-thread.is-unread .ds-subject { font-weight: 600; } .ds-thread.is-unread .ds-subject { color: var(--text, #1a1d24); } .ds-thread.is-unread .ds-date { color: var(--text-2, #444b59); font-weight: 600; } .ds-thread.is-selected { background: var(--selected, #e1eafa); box-shadow: inset 0 0 0 1px var(--accent, #1b57c7); } .ds-pill { max-width: 10ch; padding: 0 7px; overflow: hidden; background: oklch(var(--hue-bg, 0.95 0.035) 190); border: 1px solid oklch(var(--hue-line, 0.82 0.06) 190); border-radius: 9px; color: oklch(var(--hue-fg, 0.38 0.1) 190); font-size: 0.78rem; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; } .ds-thread:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: -2px; }"
     },
     {
       "name": "Tag Chip",
       "kind": "chip",
       "refersTo": "tag-chip",
-      "description": "26px pill with a circular remove button.",
-      "html": "<span class=\"ds-chip\"><a class=\"ds-chip-name\" href=\"#\">project</a><button class=\"ds-chip-x\" aria-label=\"Remove\">x</button></span>",
-      "css": ".ds-chip { display: inline-flex; align-items: center; height: 26px; padding-left: 10px; border: 1px solid var(--line-strong, #bcc4d0); border-radius: 13px; font-size: 0.78rem; } .ds-chip-name { color: var(--text, #1a1d24); text-decoration: none; } .ds-chip-name:hover { color: var(--accent, #1b57c7); text-decoration: underline; } .ds-chip-x { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 2px; padding: 0; background: transparent; border: 0; border-radius: 50%; color: var(--text-3, #5d6574); } .ds-chip-x:hover { background: var(--hover, #e9edf3); color: var(--danger, #b3261e); }"
+      "description": "26px pill in the tag's hue with a circular remove button.",
+      "html": "<span class=\"ds-chip\"><a class=\"ds-chip-name\" href=\"#\">project</a><button class=\"ds-chip-x\" aria-label=\"Remove project\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></button></span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; height: 26px; padding-left: 10px; background: oklch(var(--hue-bg, 0.95 0.035) 190); border: 1px solid oklch(var(--hue-line, 0.82 0.06) 190); border-radius: 13px; font-size: 0.78rem; } .ds-chip-name { color: oklch(var(--hue-fg, 0.38 0.1) 190); text-decoration: none; } .ds-chip-name:hover { text-decoration: underline; } .ds-chip-x { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 2px; padding: 0; background: transparent; border: 0; border-radius: 50%; color: oklch(var(--hue-fg, 0.38 0.1) 190); } .ds-chip-x:hover { background: rgba(127, 127, 127, 0.2); color: var(--danger, #b3261e); } .ds-chip-name:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; } .ds-chip-x:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; }"
+    },
+    {
+      "name": "Stream Message",
+      "kind": "custom",
+      "description": "A Slack message: hued initials avatar, name and time, text aligned under the name, replies button. Unread adds the wash and the gutter dot.",
+      "html": "<div class=\"ds-msg\"><span class=\"ds-msg-dot\"></span><div class=\"ds-msg-head\"><span class=\"ds-msg-avatar\">AL</span><span class=\"ds-msg-from\">Ada Lovelace</span><span class=\"ds-msg-time\">14:05</span></div><div class=\"ds-msg-body\">The new tables are in the shared folder.</div><button class=\"ds-msg-replies\" aria-expanded=\"false\">3 replies</button></div>",
+      "css": ".ds-msg { position: relative; padding: 8px 24px 8px 46px; background: var(--unread-bg, #f0f5ff); color: var(--text, #1a1d24); } .ds-msg:hover { background: var(--hover, #e9edf3); } .ds-msg-dot { position: absolute; top: 17px; left: 22px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #1b57c7); } .ds-msg-head { display: flex; align-items: baseline; gap: 4px 8px; } .ds-msg-avatar { display: inline-grid; place-items: center; align-self: center; flex: none; width: 26px; height: 26px; margin-right: 4px; background: oklch(var(--hue-avatar, 0.9 0.07) 190); border-radius: 50%; color: oklch(var(--hue-fg, 0.38 0.1) 190); font-size: 0.78rem; font-weight: 500; line-height: 1; } .ds-msg-from { font-weight: 600; } .ds-msg-time { color: var(--text-3, #5d6574); font-size: 0.78rem; } .ds-msg-body { max-width: 76ch; margin-left: 38px; font-size: 0.906rem; line-height: 1.62; } .ds-msg-replies { height: 32px; margin: 2px 0 0 32px; padding: 0 8px 0 6px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--accent, #1b57c7); font: inherit; font-size: 0.875rem; cursor: pointer; } .ds-msg-replies:hover { background: var(--hover, #e9edf3); border-color: var(--line, #dde2ea); } .ds-msg-replies[aria-expanded=\"true\"] { background: var(--accent-soft, #e1eafa); } .ds-msg-replies:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; }"
     },
     {
       "name": "Toast",
@@ -245,29 +480,38 @@
       "refersTo": "toast",
       "description": "The one inverted floating surface, with an Undo action.",
       "html": "<div class=\"ds-toast\"><span class=\"ds-toast-text\">Tag removed</span><button class=\"ds-toast-action\">Undo</button></div>",
-      "css": ".ds-toast { display: flex; align-items: center; gap: 8px; max-width: 560px; padding: 6px 6px 6px 16px; background: var(--toast-bg, #262a33); border-radius: 8px; box-shadow: 0 6px 24px rgba(20, 28, 45, 0.16), 0 1px 3px rgba(20, 28, 45, 0.12); color: var(--toast-text, #f1f3f7); } .ds-toast-text { flex: 1; padding: 6px 0; } .ds-toast-action { height: 32px; padding: 0 12px; background: transparent; border: 0; border-radius: 6px; color: var(--toast-link, #a9c7ff); font: inherit; font-weight: 600; } .ds-toast-action:hover { background: rgba(127, 127, 127, 0.18); } .ds-toast-action:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }"
+      "css": ".ds-toast { display: flex; align-items: center; gap: 8px; max-width: 560px; padding: 6px 6px 6px 16px; background: var(--toast-bg, #262a33); border-radius: 8px; box-shadow: var(--shadow, 0 6px 24px rgba(20, 28, 45, 0.16), 0 1px 3px rgba(20, 28, 45, 0.12)); color: var(--toast-text, #f1f3f7); } .ds-toast-text { flex: 1; padding: 6px 0; } .ds-toast-action { height: 32px; padding: 0 12px; background: transparent; border: 0; border-radius: 6px; color: var(--toast-link, #a9c7ff); font: inherit; font-weight: 600; } .ds-toast-action:hover { background: rgba(127, 127, 127, 0.18); } .ds-toast-action:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }"
+    },
+    {
+      "name": "About Dialog",
+      "kind": "card",
+      "refersTo": "about-dialog",
+      "description": "Modal over the scrim: name and version, one sentence, then term and value rows split by hairlines.",
+      "html": "<div class=\"ds-about\" role=\"dialog\" aria-label=\"About\"><button class=\"ds-about-x\" aria-label=\"Close\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></button><div class=\"ds-about-name\">notmuch-browser</div><p class=\"ds-about-text\">A local window onto your own notmuch index.</p><dl class=\"ds-about-row\"><dt>License</dt><dd>MIT</dd></dl></div>",
+      "css": ".ds-about { position: relative; box-sizing: border-box; max-width: 400px; padding: 24px; background: var(--surface, #fff); border: 1px solid var(--line-strong, #bcc4d0); border-radius: 8px; box-shadow: var(--shadow, 0 6px 24px rgba(20, 28, 45, 0.16), 0 1px 3px rgba(20, 28, 45, 0.12)); color: var(--text, #1a1d24); } .ds-about-x { position: absolute; top: 8px; right: 8px; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; background: transparent; border: 0; border-radius: 6px; color: var(--text-2, #444b59); cursor: pointer; } .ds-about-x:hover { background: var(--hover, #e9edf3); color: var(--text, #1a1d24); } .ds-about-name { font-size: 1.25rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; } .ds-about-text { margin: 16px 0; color: var(--text-2, #444b59); } .ds-about-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line, #dde2ea); } .ds-about-row dt { color: var(--text-3, #5d6574); } .ds-about-row dd { margin: 0; } .ds-about-x:focus-visible { outline: 2px solid var(--accent, #1b57c7); outline-offset: 1px; }"
     }
   ],
   "narrative": {
     "northStar": "The Standard Webmail, Played Straight",
-    "overview": "This is the category standard executed exactly: a Gmail-like three-pane browser (tag rail, thread list with search, thread reader) in neutral greys tinted a few degrees toward one blue accent. It is an Operate surface for a researcher who searches a very large archive with notmuch syntax and mostly reads old mail. There is no costume and no smuggled quirk. What the build offers is execution: an exact grid, a real type scale, tabular numerals everywhere, and honest states.\n\nState is carried by weight, marker and shape. Colour is one blue accent plus the meaning colours (red for errors, amber for the busy-database warning and for the flag mark). Structure comes from 1px hairlines and tonal steps between canvas and surface, never from gradients, cards-as-structure or decorative colour. Light and dark are both first class and share every role name.",
+    "overview": "This is the category standard executed exactly: a Gmail-like three-pane browser (tag rail, thread list with search, thread reader) in neutral greys tinted a few degrees toward one blue accent. It is an Operate surface for a researcher who searches a very large archive with notmuch syntax and mostly reads old mail. There is no costume and no smuggled quirk. What the build offers is execution: an exact grid, a real type scale, tabular numerals everywhere, and honest states.\n\nState is carried by weight, marker and shape, and colour reinforces it. Colour is one blue accent for action and selection, five category hues that identify tags and senders, a search highlight, and the meaning colours (red for errors, amber for the busy-database warning and for the flag mark). Structure comes from 1px hairlines and tonal steps between canvas and surface, never from gradients or cards-as-structure. Light and dark are both first class and share every role name.",
     "keyCharacteristics": [
       "Search is the hero control: a 40px field, up to 760px wide, left-aligned with the list column.",
       "Two-line thread rows: sender, thread size and relative date on line one; subject and marks on line two.",
-      "Unread is weight 600 plus a filled 8px accent dot. Read rows are regular weight with no dot.",
-      "System UI sans, tabular numerals on the body, a 6-step size scale from 0.78rem to 1.25rem.",
+      "Unread is weight 600, a filled 8px accent dot and a faint blue wash on the row. Read rows are regular weight on plain white with no dot.",
+      "User tags show as hued pills on the second line of a row, two at most and then a \"+n\". Matching words from the query are highlighted in the list and the reader.",
+      "System UI sans, tabular numerals on the body, a 5-step size scale from 0.78rem to 1.25rem.",
       "Flat at rest. Shadow appears only on floating layers.",
       "Inline authored SVG icons, one 1.5px stroke."
     ],
     "rules": [
       {
         "name": "The One Accent Rule",
-        "body": "Blue is the only chromatic colour outside the meaning colours. A new surface may not add a second hue for decoration.",
+        "body": "Blue is the only colour for action, selection and focus. The category hues identify things (a tag, a sender) and never mark an action. A new surface may not add a sixth hue or use a category hue for state.",
         "section": "colors"
       },
       {
         "name": "The Meaning Colour Rule",
-        "body": "Amber and red appear only where they report state: a flag the user set, a busy database, an error. Never as ornament or category colour.",
+        "body": "Amber and red appear only where they report state: a flag the user set, a busy database, an error. Never as ornament or category colour, which is why no category hue sits in the red to yellow arc.",
         "section": "colors"
       },
       {
@@ -293,7 +537,8 @@
     ],
     "dos": [
       "Do take every colour from the custom properties in tokens.css and give each new role a light and a dark value.",
-      "Do carry state with weight 600, the 8px dot and the pill or ring shapes before reaching for colour.",
+      "Do carry state with weight 600, the 8px dot and the pill or ring shapes, then let colour reinforce it.",
+      "Do take a tag's or sender's hue from the hash in hue.js and keep every hued element labelled with its text.",
       "Do keep controls at 32px (36px icon buttons, 40px search) and 6px radius, panes at 8px.",
       "Do set dates and counts in tabular numerals at the label size in tertiary ink.",
       "Do use the 2px accent focus outline everywhere and keep every control keyboard operable.",
@@ -301,13 +546,18 @@
       "Do write all prose, UI copy and docs without em dashes. Use a colon or a second sentence."
     ],
     "donts": [
-      "Don't add a second accent hue, gradients, or decorative colour.",
+      "Don't add a hue beyond the five, use a category hue for an action or a state, or add gradients or purely decorative colour.",
       "Don't put a shadow on anything that does not float over content.",
       "Don't use cards as structure; panes and hairlines carry it.",
       "Don't use amber or red for anything but the flag, the busy state and errors.",
       "Don't put text lighter than the tertiary ink on any surface.",
-      "Don't load external fonts or hosts, or use emoji or glyph icons.",
+      "Don't load external fonts or hosts, or use emoji or glyph icons in the interface. Emoji inside Slack text are message content.",
       "Don't auto-size the HTML mail frame."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "73be993dcb8e532f589ce992ced2252d2ea6bfbb88c047583f20396f10965f9f"
   }
 }

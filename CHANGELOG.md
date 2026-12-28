@@ -1,3 +1,9 @@
+## [0.2.0-pre.4](https://github.com/lavaux/notmuch-browser/compare/v0.2.0-pre.3...v0.2.0-pre.4) (2026-12-28)
+
+### Features
+
+* read and tag mail through the mailpack library ([f49c1db](https://github.com/lavaux/notmuch-browser/commit/f49c1dbb6830ca88ca73a706ffeba6f12abcf30e))
+
 ## [0.2.0-pre.3](https://github.com/lavaux/notmuch-browser/compare/v0.2.0-pre.2...v0.2.0-pre.3) (2026-12-22)
 
 ### Features

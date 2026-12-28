@@ -79,7 +79,8 @@ def main(argv: list[str] | None = None) -> int:
 
     app.on_startup.append(announce)
     try:
-        web.run_app(app, host=HOST, port=args.port, print=None)
+        # Ctrl+C does not wait for long for requests that a stuck daemon holds up.
+        web.run_app(app, host=HOST, port=args.port, print=None, shutdown_timeout=1.0)
     except OSError as exc:
         print(f"error: cannot listen on {HOST}:{args.port}: {exc.strerror}", file=sys.stderr)
         return 1

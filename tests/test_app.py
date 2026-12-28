@@ -1,4 +1,9 @@
 import json
+import signal
+import socket
+import subprocess
+import sys
+import time
 from importlib import metadata
 
 import mailpack
@@ -387,3 +392,28 @@ async def test_slack_labels_keep_the_host_check(aiohttp_client, nm, static_dir, 
     client = await labels_client(aiohttp_client, nm, static_dir, tmp_path / "labels.json")
     resp = await client.get("/api/slack/labels", headers={"Host": "evil.example"})
     assert resp.status == 403
+
+
+def test_ctrl_c_does_not_wait_for_a_stuck_daemon(corpus):
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    args = ["--no-browser", "--port", str(port), "--store", str(corpus.store)]
+    args += ["--notmuch-config", str(corpus.config)]
+    with subprocess.Popen(
+        [sys.executable, "-m", "notmuch_browser", *args],
+        env=corpus.env(),
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as server:
+        try:
+            assert "serving on" in server.stdout.readline()
+            corpus.pause()
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as request:
+                head = f"GET /api/count HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+                request.sendall(head.encode())
+                time.sleep(0.5)
+                server.send_signal(signal.SIGINT)
+                server.wait(10)
+        finally:
+            server.kill()

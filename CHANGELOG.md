@@ -1,3 +1,9 @@
+## [0.2.0-pre.5](https://github.com/lavaux/notmuch-browser/compare/v0.2.0-pre.4...v0.2.0-pre.5) (2026-12-28)
+
+### Features
+
+* add an app icon and an About dialog ([404bced](https://github.com/lavaux/notmuch-browser/commit/404bced11f5ff099a27489ebb8c45e931cdd18c8))
+
 ## [0.2.0-pre.4](https://github.com/lavaux/notmuch-browser/compare/v0.2.0-pre.3...v0.2.0-pre.4) (2026-12-28)
 
 ### Features

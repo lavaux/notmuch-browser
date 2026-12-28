@@ -23,8 +23,10 @@ const SAVED = {
   ],
 };
 
-export function createSidebar({ onSearch }) {
+export function createSidebar({ onSearch, onAbout }) {
   const el = h("nav", { class: "rail", "aria-label": "Saved searches and tags" });
+  // Shown on phones only, where the top bar has no room for its About button.
+  const about = h("button", { class: "rail-item rail-about", type: "button", "aria-haspopup": "dialog", onclick: onAbout }, icon("info", 18), h("span", { class: "rail-label" }, "About notmuch-browser"));
   let tags = [];
   let counts = null;
   let savedCounts = {};
@@ -128,6 +130,7 @@ export function createSidebar({ onSearch }) {
     if (counts == null && tags.length) {
       el.append(h("p", { class: "rail-note rail-note-quiet" }, "Counting unread threads…"));
     }
+    el.append(about);
   }
 
   render();

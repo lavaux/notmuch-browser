@@ -17,7 +17,14 @@ module.exports = (_env, argv) => {
     },
     devtool: production ? false : "source-map",
     module: {
-      rules: [{ test: /\.css$/, use: [MiniCssExtractPlugin.loader, "css-loader"] }],
+      rules: [
+        { test: /\.css$/, use: [MiniCssExtractPlugin.loader, "css-loader"] },
+        {
+          test: /\.(svg|png)$/,
+          type: "asset/resource",
+          generator: { filename: production ? "assets/[name].[contenthash:8][ext]" : "assets/[name][ext]" },
+        },
+      ],
     },
     plugins: [
       new MiniCssExtractPlugin({

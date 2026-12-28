@@ -2,6 +2,7 @@ import { h } from "./dom.js";
 import { api, ApiError } from "./api.js";
 import * as router from "./router.js";
 import { toast } from "./toast.js";
+import { createAbout } from "./about.js";
 import { createSidebar } from "./sidebar.js";
 import { createTopbar } from "./topbar.js";
 import { createThreadList } from "./threadlist.js";
@@ -22,12 +23,14 @@ export function start(root) {
   let threadAbort = null;
   let countsTimer = null;
 
-  const sidebar = createSidebar({ onSearch: (query) => go({ q: query, t: null }) });
+  const about = createAbout();
+  const sidebar = createSidebar({ onSearch: (query) => go({ q: query, t: null }), onAbout: () => about.open() });
   const topbar = createTopbar({
     onSearch: (query) => go({ q: query, t: null }),
     onMode: (mode) => {
       if (mode !== m) go({ m: mode, q: router.defaultQuery(mode), t: null, v: "stream" });
     },
+    onAbout: () => about.open(),
     onMenu: () => shell.classList.toggle("rail-open"),
   });
   const list = createThreadList({ onLoadMore: loadMore, onRetry: () => runSearch() });
@@ -50,7 +53,7 @@ export function start(root) {
     stream.el,
     scrim,
   );
-  root.append(topbar.el, shell);
+  root.append(topbar.el, shell, about.el);
 
   // ----------------------------------------------------------------- navigation
 
@@ -354,6 +357,8 @@ export function start(root) {
 
   document.addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // The keys act on the mail behind a modal dialog, where the change would go unseen.
+    if (document.querySelector("dialog[open]")) return;
     const target = event.target;
     const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
     if (typing) return;

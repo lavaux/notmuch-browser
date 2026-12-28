@@ -31,6 +31,7 @@ const ICONS = {
   alert: [["circle", { cx: 12, cy: 12, r: 9 }], ["path", { d: "M12 7.5v5.5M12 16.5h.01" }]],
   download: [["path", { d: "M12 4v11M7 11l5 5 5-5M5 20h14" }]],
   menu: [["path", { d: "M4 6h16M4 12h16M4 18h16" }]],
+  info: [["circle", { cx: 12, cy: 12, r: 9 }], ["path", { d: "M12 11v5.5M12 7.5h.01" }]],
   help: [
     ["circle", { cx: 12, cy: 12, r: 9 }],
     ["path", { d: "M9.5 9.2a2.5 2.5 0 114 2c-1 .8-1.5 1.3-1.5 2.5M12 17h.01" }],

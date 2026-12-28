@@ -12,9 +12,10 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import quote
 
+import mailpack
 from aiohttp import web
 
-from . import render, stream
+from . import __version__, render, stream
 from .notmuch import (
     BadQuery,
     DatabaseBusy,
@@ -344,6 +345,10 @@ async def api_html(request: web.Request) -> web.Response:
     )
 
 
+async def api_about(_request: web.Request) -> web.Response:
+    return web.json_response({"version": __version__, "mailpack": mailpack.library_version()})
+
+
 async def index(request: web.Request) -> web.StreamResponse:
     page = request.app[STATIC] / "index.html"
     if not page.is_file():
@@ -377,6 +382,7 @@ def create_app(
     app.router.add_post("/api/messages/tags", api_messages_tags)
     app.router.add_get(r"/api/message/{id}/part/{part}", api_part)
     app.router.add_get("/api/message/{id}/html", api_html)
+    app.router.add_get("/api/about", api_about)
     app.router.add_get("/", index)
     assets = app[STATIC] / "assets"
     if assets.is_dir():

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>notmuch-browser</title>
+  <rect width="64" height="64" rx="14" fill="#1b57c7"/>
+  <rect x="7" y="13" width="50" height="38" rx="7" fill="#fff"/>
+  <circle cx="32" cy="34" r="13" fill="#0f2f73"/>
+  <circle cx="37.5" cy="39.5" r="2.5" fill="#fff"/>
+  <path d="M6 12H58V25.2H57C49 33 41 36.2 32 36.2S15 33 7 25.2H6Z" fill="#1b57c7"/>
+  <path d="M14 13H50A7 7 0 0 1 57 20C49 29.3 41 32.5 32 32.5S15 29.3 7 20A7 7 0 0 1 14 13Z" fill="#a9c5fb"/>
+</svg>

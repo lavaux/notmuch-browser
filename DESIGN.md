@@ -206,14 +206,22 @@ Content decisions that shape layout: list dates use notmuch's relative form (an 
 
 ## Elevation & Depth
 
-Flat by tonal layering. Depth is the step from canvas grey to white panes plus 1px hairlines. A single shadow token exists (`0 6px 24px` at 16% plus `0 1px 3px` at 12%, heavier in dark) and is used only on floating layers: the toast, the search syntax popover and the mobile rail drawer. The selected row and focused tag field use an accent ring (1px inset or spread), which is a state indicator, not elevation.
+Flat by tonal layering. Depth is the step from canvas grey to white panes plus 1px hairlines. A single shadow token exists (`0 6px 24px` at 16% plus `0 1px 3px` at 12%, heavier in dark) and is used only on floating layers: the toast, the search syntax popover, the About dialog and the mobile rail drawer. The selected row and focused tag field use an accent ring (1px inset or spread), which is a state indicator, not elevation.
 
 ### Named Rules
 **The Flat-By-Default Rule.** Panes, rows, chips and buttons carry no shadow. A shadow means the layer floats over content and will go away.
 
 ## Shapes
 
-Quiet rectangles. Controls, rail items and attachments use a 6px radius; the search field, popover, toast and the two main panes use 8px (panes round only the top corners); keycaps and syntax examples use 4px. Chips, the tag input and the thread-count badge are pills (13px for 26px chips, 9px for the count). Unread markers are 8px circles. Borders are 1px hairlines; the tag input is dashed until focused. The HTML mail frame is a 6px rounded box with a strong hairline.
+Quiet rectangles. Controls, rail items and attachments use a 6px radius; the search field, popover, dialog, toast and the two main panes use 8px (panes round only the top corners); keycaps and syntax examples use 4px. Chips, the tag input and the thread-count badge are pills (13px for 26px chips, 9px for the count). Unread markers are 8px circles. Borders are 1px hairlines; the tag input is dashed until focused. The HTML mail frame is a 6px rounded box with a strong hairline.
+
+## App Icon
+
+An envelope whose flap is a half-closed eyelid, with the iris showing below it: an eye that has seen "not much". It sits on a solid Mail Blue rounded tile, so it holds on light and dark tab strips with one file.
+
+- **Sources:** `web/icons/icon.svg` is the full drawing, for 64px and up. `web/icons/favicon.svg` is the same mark on a 16px grid, wider, with a flatter lid and no glint, for browser tabs, the 28px brand mark in the top bar and anything up to 48px. The PNGs come from `npm run icons`.
+- **Colours:** tile and lid line #1b57c7, flap #a9c5fb, iris #0f2f73, envelope and glint #ffffff. They do not change with the theme.
+- **Where it appears:** beside the product name in the top bar and in the About dialog. It is a filled mark, not part of the 1.5px stroke icon set, so it never labels a control.
 
 ## Components
 
@@ -272,6 +280,9 @@ A sandboxed iframe (popups only, no scripts) on a fixed white ground in both the
 
 ### Toast
 Bottom-left, 8px radius, the one inverted surface, with the shared floating shadow and a 180ms rise. Variants: busy (warn fill and border) and error (danger fill and border). The action is a bold link-coloured text button, usually Undo. The toast after an undo names what was undone ("Undone: Marked read."). The last 20 writes stay undoable with `z` after their toast is gone.
+
+### About dialog
+A native modal `<dialog>`, opened by the info icon button that ends the top bar. On phones, where the bar has no room, a rail item at the foot of the tag drawer opens it instead. Pane surface, 400px wide at most, 24px padding, strong hairline, 8px radius, the shared floating shadow over the `--scrim` backdrop, and the toast's 180ms rise. The full app icon at 64px sits beside the name (title size) and the server's version, then one sentence on what the app does, then term and value rows split by hairlines. Close button, Escape and a click on the backdrop all close it. The mail keys are off while a dialog is open.
 
 ## Do's and Don'ts
 

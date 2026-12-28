@@ -42,7 +42,7 @@ The user chose the category standard, played straight and at full fidelity: a Gm
 
 ## Evidence on Hand
 
-Real data only through the user's own database. The test fixture corpus under `tests/conftest.py` is synthetic and must not appear as product content. No logo, brand assets or testimonials exist. Nothing here may claim popularity, compatibility or performance that was not measured.
+Real data only through the user's own database. The test fixture corpus under `tests/conftest.py` is synthetic and must not appear as product content. The only brand asset is the icon in `web/icons/`. No testimonials exist. Nothing here may claim popularity, compatibility or performance that was not measured.
 
 ## Product Principles
 

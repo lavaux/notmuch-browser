@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <title>notmuch-browser</title>
+  <rect width="16" height="16" rx="3" fill="#1b57c7"/>
+  <rect x="1" y="3" width="14" height="10" rx="1" fill="#fff"/>
+  <circle cx="8" cy="9" r="3" fill="#0f2f73"/>
+  <path d="M1 2.5H15V6C13 7.5 11 8 8 8S3 7.5 1 6Z" fill="#1b57c7"/>
+  <path d="M2 3H14A1 1 0 0 1 15 4V5C13 6.5 11 7 8 7S3 6.5 1 5V4A1 1 0 0 1 2 3Z" fill="#a9c5fb"/>
+</svg>

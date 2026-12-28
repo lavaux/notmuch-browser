@@ -25,6 +25,8 @@ if not any(n.startswith("notmuch_browser/static/assets/") and n.endswith(".js") 
     problems.append("wheel has no bundled JavaScript")
 if not any(n.startswith("notmuch_browser/static/assets/") and n.endswith(".css") for n in names):
     problems.append("wheel has no bundled CSS")
+if not any(n.startswith("notmuch_browser/static/assets/favicon.") and n.endswith(".svg") for n in names):
+    problems.append("wheel has no favicon")
 if any(".claude" in n or ".impeccable" in n or "node_modules" in n for n in names):
     problems.append("wheel contains local tooling")
 

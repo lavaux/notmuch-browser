@@ -9,7 +9,7 @@
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: "brand mode search theme";
+  grid-template-areas: "brand mode search actions";
   align-items: center;
   gap: 8px 16px;
   padding: 0 16px;
@@ -34,13 +34,8 @@
 }
 
 .brand-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  background: var(--accent);
-  border-radius: 7px;
-  color: var(--accent-ink);
+  display: block;
+  flex: none;
 }
 
 /* Mail | Slack: a two-option segmented control, styled as the pressed toggle button. */
@@ -99,8 +94,10 @@
   border-color: var(--accent);
 }
 
-.topbar > .icon-button:last-child {
-  grid-area: theme;
+.topbar-actions {
+  grid-area: actions;
+  display: flex;
+  gap: 4px;
 }
 
 .shell {
@@ -194,7 +191,7 @@
 
   .topbar {
     grid-template-columns: auto auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "menu brand mode search theme";
+    grid-template-areas: "menu brand mode search actions";
   }
 
   .brand {
@@ -235,7 +232,7 @@
     position: fixed;
     z-index: 20;
     inset: var(--topbar-h) 0 0 0;
-    background: rgba(10, 14, 22, 0.4);
+    background: var(--scrim);
   }
 }
 
@@ -250,13 +247,14 @@
     padding: 0 8px;
   }
 
-  .brand {
+  .brand,
+  .icon-button.about-button {
     display: none;
   }
 
   .topbar {
     grid-template-columns: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "menu mode search theme";
+    grid-template-areas: "menu mode search actions";
   }
 
   .shell {

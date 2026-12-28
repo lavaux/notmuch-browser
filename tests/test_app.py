@@ -1,5 +1,7 @@
 import json
+from importlib import metadata
 
+import mailpack
 import pytest
 
 from notmuch_browser.app import create_app
@@ -293,6 +295,18 @@ async def test_an_id_that_is_not_text_gives_400(client):
     changes = [{"id": "\ud800@test", "add": ["x"], "remove": []}]
     resp = await post(client, "/api/messages/tags", {"changes": changes})
     assert resp.status == 400
+
+
+# ---------------------------------------------------------------------- about
+
+
+async def test_about_gives_the_installed_versions(client):
+    resp = await client.get("/api/about")
+    assert resp.status == 200
+    assert await resp.json() == {
+        "version": metadata.version("notmuch-browser"),
+        "mailpack": mailpack.library_version(),
+    }
 
 
 # --------------------------------------------------------------------- static

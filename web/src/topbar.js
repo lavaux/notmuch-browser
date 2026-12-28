@@ -1,6 +1,7 @@
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
 import { themeButton } from "./theme.js";
+import brandMark from "../icons/favicon.svg";
 
 const PLACEHOLDERS = {
   // On phones the Mail | Slack switch already names the mode, so the short form is one word.
@@ -20,7 +21,7 @@ const SYNTAX = [
   ["thread:0000000000001a2b", "one thread by id"],
 ];
 
-export function createTopbar({ onSearch, onMenu, onMode }) {
+export function createTopbar({ onSearch, onMenu, onMode, onAbout }) {
   let mode = "mail";
   const input = h("input", {
     class: "search-input",
@@ -117,10 +118,26 @@ export function createTopbar({ onSearch, onMenu, onMode }) {
     "header",
     { class: "topbar" },
     h("button", { class: "icon-button menu-button", type: "button", "aria-label": "Show tags", onclick: onMenu }, icon("menu")),
-    h("span", { class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true" }, icon("mail", 16)), "notmuch-browser"),
+    h("span", { class: "brand" }, h("img", { class: "brand-mark", src: brandMark, width: 28, height: 28, alt: "" }), "notmuch-browser"),
     modeSwitch,
     form,
-    themeButton(),
+    h(
+      "div",
+      { class: "topbar-actions" },
+      themeButton(),
+      h(
+        "button",
+        {
+          class: "icon-button about-button",
+          type: "button",
+          "aria-label": "About notmuch-browser",
+          "aria-haspopup": "dialog",
+          title: "About notmuch-browser",
+          onclick: onAbout,
+        },
+        icon("info"),
+      ),
+    ),
   );
   return {
     el,

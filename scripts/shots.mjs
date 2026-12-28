@@ -175,6 +175,57 @@ try {
     await context.close();
   }
 
+  // The About dialog, and the keys that must not reach the mail behind it.
+  {
+    const { context, page } = await open({ width: 1440, height: 900, hash: `#q=*&t=${await threadIdOf("mixed0@test")}` });
+    await page.waitForSelector(".reader-subject");
+    check("the brand shows the app icon", await page.locator(".brand-mark").evaluate((img) => img.complete && img.naturalWidth > 0));
+    const button = page.getByRole("button", { name: "About notmuch-browser" });
+    const last = await button.boundingBox();
+    check("the About button ends the top bar", Math.abs(last.x + last.width - (1440 - 16)) <= 1, `right=${last.x + last.width}`);
+    const dialog = page.getByRole("dialog", { name: "notmuch-browser" });
+    await button.click();
+    const about = await (await fetch(`${BASE}/api/about`)).json();
+    await dialog.getByText(`Version ${about.version}`, { exact: true }).waitFor();
+    check("About names the server and library versions", await dialog.getByText(`mailpack ${about.mailpack}`, { exact: true }).isVisible(), JSON.stringify(about));
+    let writes = 0;
+    page.on("request", (request) => request.method() === "POST" && (writes += 1));
+    const hashBefore = await page.evaluate(() => location.hash);
+    for (const key of ["f", "u", "z", "j"]) await page.keyboard.press(key);
+    await page.waitForTimeout(300);
+    check("mail keys do nothing behind the dialog", writes === 0 && (await page.evaluate(() => location.hash)) === hashBefore, `writes=${writes}`);
+    await page.keyboard.press("Escape");
+    check("Escape closes About and returns the focus", !(await dialog.isVisible()) && (await button.evaluate((b) => b === document.activeElement)));
+    await button.click();
+    await dialog.getByText("Search, read and tag").click();
+    check("a click inside keeps About open", await dialog.isVisible());
+    await page.mouse.click(20, 880);
+    check("a click on the backdrop closes About", !(await dialog.isVisible()));
+    await page.route("**/api/about", (route) => route.fulfill({ status: 503, json: { error: "Not now.", kind: "busy" } }));
+    await page.reload();
+    await page.getByRole("button", { name: "About notmuch-browser" }).click();
+    check("About says when the version cannot be read", await dialog.getByText("Not now.").waitFor().then(() => true, () => false));
+    for (let i = consoleErrors.length - 1; i >= 0; i--) if (consoleErrors[i].includes("status of 503")) consoleErrors.splice(i, 1);
+    await context.close();
+  }
+  for (const scheme of ["light", "dark"]) {
+    const { context, page } = await open({ width: 1440, height: 900, scheme, hash: "#q=*" });
+    await page.getByRole("button", { name: "About notmuch-browser" }).click();
+    await page.getByText(/^Version /).waitFor();
+    await shot(page, `${out}/desktop-${scheme}-about.png`);
+    await context.close();
+    const phone = await open({ width: 390, height: 844, scheme, hash: "#q=*" });
+    await phone.page.getByRole("button", { name: "Show tags" }).click();
+    await phone.page.waitForSelector(".rail-heading");
+    await shot(phone.page, `${out}/mobile-${scheme}-drawer.png`);
+    await phone.page.locator(".rail-about").click();
+    await phone.page.getByText(/^Version /).waitFor();
+    const box = await phone.page.locator(".about").boundingBox();
+    check(`About fits a phone (${scheme})`, box.x >= 8 && box.x + box.width <= 382, JSON.stringify(box));
+    await shot(phone.page, `${out}/mobile-${scheme}-about.png`);
+    await phone.context.close();
+  }
+
   // Light override on a dark system preference holds.
   {
     const { context, page } = await open({ width: 1440, height: 900, scheme: "dark", hash: "#q=*" });

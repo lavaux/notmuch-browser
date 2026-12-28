@@ -115,6 +115,7 @@
   --fs-body: 0.906rem;
   --fs-lg: 1rem;
   --fs-xl: 1.25rem;
+  --scrim: rgba(10, 14, 22, 0.4);
   --radius: 6px;
   --topbar-h: 56px;
   --rail-w: 232px;

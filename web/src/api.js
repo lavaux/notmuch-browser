@@ -47,6 +47,7 @@ export function post(path, body) {
 }
 
 export const api = {
+  about: () => get("/api/about"),
   search: (q, offset, signal) => get("/api/search", { q, offset }, signal),
   // `older` is the cursor a previous page returned, or null for the newest page.
   stream: (q, older, signal) =>

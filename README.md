@@ -52,7 +52,7 @@ The Mail | Slack switch in the top bar separates Slack messages from mail. Slack
 
 Slack mode opens as a message stream, the way Slack shows a channel: the oldest message at the top, the newest at the bottom where the view opens, and "Show older messages" to go further back. A message with replies shows how many and who answered; click it to unfold the replies under it, and again to fold them. Each message offers "Mark read" or "Mark unread" and "Flag" or "Unflag" (on hover with a mouse, always on a touch screen); flagged messages show a flag, and the rail has a Flagged search. "Open thread" opens the thread in the reader, where tags work as for mail. The List | Stream switch at the top of the pane goes back to the thread list. The list view adds `v=list` to the URL, so it survives a reload and can be linked. Reading the stream changes no tag; only those buttons do.
 
-The light and dark themes follow your system. The button in the top bar overrides it and the choice is remembered in the browser.
+The light and dark themes follow your system. The button in the top bar overrides it and the choice is remembered in the browser. The info button at the right end shows the versions of notmuch-browser and of the `mailpack` library it runs with (on a phone, it is at the foot of the tag drawer).
 
 ## What it does to your mail
 

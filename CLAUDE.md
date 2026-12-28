@@ -8,6 +8,7 @@ Local web UI over the notmuch index of a mailpackfs store, read through the `mai
 - `npm run build` compile the UI. `npm run dev` rebuilds on change (the Python server serves `static/`, reload the page).
 - `uv run pytest` run the tests. They use throwaway stores with their own daemon (`tests/scratch_store.py`, which needs the `mailpackfs` command) and must never touch `/home/lavaux/Mail` or any real store.
 - `uv run python scripts/fixture_db.py /tmp/nb-fixture` makes a fixture store, and with `--run` serves the app on it. `node scripts/shots.mjs /tmp/nb-fixture` runs the browser checks and writes screenshots to `shots/`.
+- `npm run icons` renders the PNG icons from the SVGs in `web/icons/`. Run it after editing either SVG and commit the result.
 - `scripts/release.sh` builds the wheel and sdist and checks them. It never uploads. Publishing is a separate step that needs the owner's go.
 
 ## Build order

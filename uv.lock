@@ -327,8 +327,8 @@ wheels = [
 
 [[package]]
 name = "mailpack"
-version = "0.2.0rc8"
-source = { git = "ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git?subdirectory=mailpack-capi%2Fpython&tag=v0.2.0-pre.8#1ed027c9e6364e630276d3440ba2a1dd9d2dbdbe" }
+version = "0.2.0rc9"
+source = { git = "ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git?subdirectory=mailpack-capi%2Fpython&tag=v0.2.0-pre.9#d826e83f6d9d796299a238e764f5ed75df3ba5fe" }
 
 [[package]]
 name = "multidict"
@@ -541,7 +541,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.9,<4" },
-    { name = "mailpack", git = "ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git?subdirectory=mailpack-capi%2Fpython&tag=v0.2.0-pre.8" },
+    { name = "mailpack", git = "ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git?subdirectory=mailpack-capi%2Fpython&tag=v0.2.0-pre.9" },
     { name = "nh3", specifier = ">=0.3.7,<0.4" },
 ]
 

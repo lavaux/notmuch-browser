@@ -25,7 +25,7 @@ classifiers = [
 ]
 dependencies = [
     "aiohttp>=3.9,<4",
-    "mailpack>=0.2.0rc8,<0.3",
+    "mailpack>=0.2.0rc9,<0.3",
     "nh3>=0.3.7,<0.4",
 ]
 
@@ -41,7 +41,7 @@ dev = [
 # mailpack is not on PyPI. uv builds it from its repository, which needs SSH access and cargo.
 # This source does not reach the wheel: see "Install" in README.md.
 [tool.uv.sources]
-mailpack = { git = "ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git", tag = "v0.2.0-pre.8", subdirectory = "mailpack-capi/python" }
+mailpack = { git = "ssh://git@git.guilhem-lavaux.eu:2200/guilhem/mailpackfs.git", tag = "v0.2.0-pre.9", subdirectory = "mailpack-capi/python" }
 
 [tool.hatch.build.hooks.custom]
 # hatch_build.py refuses to build without the compiled webpack bundle.
